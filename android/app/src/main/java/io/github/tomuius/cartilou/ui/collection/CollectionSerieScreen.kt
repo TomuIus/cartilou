@@ -14,22 +14,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.supabase.OwnedCards
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.LoadViewModel
 import io.github.tomuius.cartilou.ui.common.SetLogo
+import io.github.tomuius.cartilou.ui.common.setSubtitle
 
-/** Les extensions d'une série chez TCGdex, les plus récentes en haut (comme dans le Catalogue). */
+/** Les extensions d'une série (un bloc du classement), les plus récentes en haut, comme dans le Catalogue. */
 class OwnedSetsViewModel(serieId: String) :
-    LoadViewModel<List<CardSetBrief>>({ Tcgdex.serie(serieId).sets.asReversed() })
+    LoadViewModel<List<CardSetBrief>>({ Catalogue.block(serieId).sets })
 
 /**
  * Ma collection, deuxième écran : les extensions d'une série dont vous
  * possédez au moins une carte, avec l'avancement (« 12 / 201 cartes »).
- * Un appui ouvre l'extension.
+ * Un appui ouvre l'extension. [serieId] : l'identifiant du bloc.
  */
 @Composable
 fun CollectionSerieScreen(
@@ -47,9 +48,8 @@ fun CollectionSerieScreen(
         if (owned == null) {
             CollectionUnavailable(modifier)
         } else {
-            val countBySet = remember(owned, serieId) {
-                distinctCardCounts(owned.filter { it.serieId == serieId }) { it.setId }
-            }
+            // Cartes possédées par extension ; seules comptent ici les extensions de la série.
+            val countBySet = remember(owned) { distinctCardCounts(owned) { it.setId } }
             LoadStateContent(state, onRetry = viewModel::reload, modifier = modifier) { sets ->
                 val ownedSets = sets.filter { it.id in countBySet }
                 if (ownedSets.isEmpty()) {
@@ -60,7 +60,8 @@ fun CollectionSerieScreen(
                             ListItem(
                                 headlineContent = { Text(set.name) },
                                 supportingContent = {
-                                    Text(progressText(countBySet.getValue(set.id), set.cardCount?.total))
+                                    val progress = progressText(countBySet.getValue(set.id), set.cardCount?.total)
+                                    Text(setSubtitle(set.id, progress) ?: progress)
                                 },
                                 leadingContent = { SetLogo(set) },
                                 modifier = Modifier.clickable { onOpenSet(set) },

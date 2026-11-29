@@ -13,22 +13,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.tcgdex.CardCount
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.LoadViewModel
 import io.github.tomuius.cartilou.ui.common.SetLogo
+import io.github.tomuius.cartilou.ui.common.setSubtitle
 
 /**
- * Charge les extensions d'une série, les plus récentes en haut (même
- * hypothèse d'ordre que pour les séries, à vérifier).
+ * Charge les extensions d'une série (un bloc du classement, voir
+ * data/catalogue/Classement.kt), les plus récentes en haut.
  */
 class SerieViewModel(serieId: String) :
-    LoadViewModel<List<CardSetBrief>>({ Tcgdex.serie(serieId).sets.asReversed() })
+    LoadViewModel<List<CardSetBrief>>({ Catalogue.block(serieId).sets })
 
-/** Deuxième écran : les extensions d'une série. Un appui ouvre l'extension. */
+/**
+ * Deuxième écran : les extensions d'une série. Un appui ouvre l'extension.
+ * [serieId] : l'identifiant du bloc (« sv », « wizards »…).
+ */
 @Composable
 fun SerieScreen(
     serieId: String,
@@ -44,11 +48,12 @@ fun SerieScreen(
         LoadStateContent(state, onRetry = viewModel::reload, modifier = Modifier.padding(innerPadding)) { sets ->
             LazyColumn {
                 items(sets, key = { it.id }) { set ->
-                    val countText = cardCountText(set.cardCount)
+                    // Nombre de cartes (si TCGdex le donne) et « en anglais » s'il y a lieu.
+                    val subtitle = setSubtitle(set.id, cardCountText(set.cardCount))
                     ListItem(
                         headlineContent = { Text(set.name) },
-                        // Deuxième ligne seulement si TCGdex donne le nombre de cartes.
-                        supportingContent = countText?.let { text -> @Composable { Text(text) } },
+                        // Deuxième ligne seulement s'il y a quelque chose à écrire.
+                        supportingContent = subtitle?.let { text -> @Composable { Text(text) } },
                         leadingContent = { SetLogo(set) },
                         modifier = Modifier.clickable { onOpenSet(set) },
                     )

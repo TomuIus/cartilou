@@ -26,6 +26,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.tomuius.cartilou.R
+import io.github.tomuius.cartilou.data.catalogue.Block
 import io.github.tomuius.cartilou.ui.account.AccountScreen
 import io.github.tomuius.cartilou.ui.catalogue.CardScreen
 import io.github.tomuius.cartilou.ui.catalogue.SerieScreen
@@ -44,7 +45,11 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object SeriesRoute : NavKey
 
-/** Écran d'une série (ses extensions). Le nom sert au titre, sans attendre le chargement. */
+/**
+ * Écran d'une série (ses extensions). [id] : l'identifiant d'un bloc du
+ * classement de Cartilou (voir data/catalogue/Classement.kt). Le nom sert au
+ * titre, sans attendre le chargement.
+ */
 @Serializable
 data class SerieRoute(val id: String, val name: String) : NavKey
 
@@ -52,9 +57,9 @@ data class SerieRoute(val id: String, val name: String) : NavKey
 @Serializable
 data class SetRoute(val id: String, val name: String) : NavKey
 
-/** Fiche d'une carte. */
+/** Fiche d'une carte. [setId] : son extension, qui décide de la langue des données. */
 @Serializable
-data class CardRoute(val id: String, val name: String) : NavKey
+data class CardRoute(val id: String, val name: String, val setId: String) : NavKey
 
 /** Racine de l'onglet Ma collection. */
 @Serializable
@@ -76,7 +81,7 @@ data class CollectionSetRoute(val id: String, val name: String) : NavKey
 
 /** Ma collection : la fiche d'une carte (même écran que dans le Catalogue). */
 @Serializable
-data class CollectionCardRoute(val id: String, val name: String) : NavKey
+data class CollectionCardRoute(val id: String, val name: String, val setId: String) : NavKey
 
 /** Racine de l'onglet Scanner (la caméra et les cartes scannées). */
 @Serializable
@@ -164,6 +169,19 @@ class TabsViewModel : ViewModel() {
     }
 }
 
+/**
+ * L'écran qu'ouvre un appui sur une série : la liste de ses extensions, ou
+ * directement ses cartes si elle n'en a qu'une (Jumbo, L'appel des Légendes…,
+ * décision du 29/11/2026, option A). On compte les extensions du catalogue,
+ * pas celles possédées : le Catalogue et Ma collection se comportent pareil.
+ */
+private fun catalogueRouteOf(block: Block): NavKey =
+    block.sets.singleOrNull()?.let { SetRoute(it.id, it.name) } ?: SerieRoute(block.id, block.name)
+
+/** Même règle que [catalogueRouteOf], avec les écrans de Ma collection. */
+private fun collectionRouteOf(block: Block): NavKey =
+    block.sets.singleOrNull()?.let { CollectionSetRoute(it.id, it.name) } ?: CollectionSerieRoute(block.id, block.name)
+
 /** La navigation de l'appli : la barre d'onglets en bas, et l'écran affiché au-dessus. */
 @Composable
 fun CartilouNavigation() {
@@ -204,7 +222,7 @@ fun CartilouNavigation() {
             // Pour chaque type de clé, l'écran à afficher.
             entryProvider = entryProvider {
                 entry<SeriesRoute> {
-                    SeriesScreen(onOpenSerie = { serie -> tabs.open(SerieRoute(serie.id, serie.name)) })
+                    SeriesScreen(onOpenBlock = { block -> tabs.open(catalogueRouteOf(block)) })
                 }
                 entry<SerieRoute> { route ->
                     SerieScreen(
@@ -219,13 +237,14 @@ fun CartilouNavigation() {
                         setId = route.id,
                         setName = route.name,
                         onBack = { tabs.back() },
-                        onOpenCard = { card -> tabs.open(CardRoute(card.id, card.name)) },
+                        onOpenCard = { card -> tabs.open(CardRoute(card.id, card.name, route.id)) },
                         onSignIn = { tabs.select(Tab.Account) },
                     )
                 }
                 entry<CardRoute> { route ->
                     CardScreen(
                         cardId = route.id,
+                        setId = route.setId,
                         cardName = route.name,
                         onBack = { tabs.back() },
                         onSignIn = { tabs.select(Tab.Account) },
@@ -234,7 +253,7 @@ fun CartilouNavigation() {
                 entry<CollectionRoute> {
                     CollectionScreen(
                         onSignIn = { tabs.select(Tab.Account) },
-                        onOpenSerie = { serie -> tabs.open(CollectionSerieRoute(serie.id, serie.name)) },
+                        onOpenBlock = { block -> tabs.open(collectionRouteOf(block)) },
                     )
                 }
                 entry<CollectionSerieRoute> { route ->
@@ -250,13 +269,14 @@ fun CartilouNavigation() {
                         setId = route.id,
                         setName = route.name,
                         onBack = { tabs.back() },
-                        onOpenCard = { card -> tabs.open(CollectionCardRoute(card.id, card.name)) },
+                        onOpenCard = { card -> tabs.open(CollectionCardRoute(card.id, card.name, route.id)) },
                         onSignIn = { tabs.select(Tab.Account) },
                     )
                 }
                 entry<CollectionCardRoute> { route ->
                     CardScreen(
                         cardId = route.id,
+                        setId = route.setId,
                         cardName = route.name,
                         onBack = { tabs.back() },
                         onSignIn = { tabs.select(Tab.Account) },

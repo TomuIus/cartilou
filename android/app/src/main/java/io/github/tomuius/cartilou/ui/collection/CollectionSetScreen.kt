@@ -26,12 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.supabase.OwnedCards
 import io.github.tomuius.cartilou.data.tcgdex.CardBrief
 import io.github.tomuius.cartilou.data.tcgdex.CardSet
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
 import io.github.tomuius.cartilou.ui.common.CardTile
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
+import io.github.tomuius.cartilou.ui.common.EMPTY_SET_MESSAGE
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.LoadViewModel
 import io.github.tomuius.cartilou.ui.common.QuickEntryBar
@@ -46,8 +47,8 @@ enum class CardFilter(val label: String) {
     Missing("Manquantes"),
 }
 
-/** Une extension et toutes ses cartes chez TCGdex. */
-class OwnedSetViewModel(setId: String) : LoadViewModel<CardSet>({ Tcgdex.set(setId) })
+/** Une extension et toutes ses cartes chez TCGdex, dans la langue de l'extension. */
+class OwnedSetViewModel(setId: String) : LoadViewModel<CardSet>({ Catalogue.set(setId) })
 
 /**
  * Ma collection, troisième écran : les cartes d'une extension, en grille.
@@ -111,8 +112,11 @@ fun CollectionSetScreen(
                     if (shown.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                text = when (filter) {
-                                    CardFilter.Missing -> "Aucune carte manquante : extension complète !"
+                                text = when {
+                                    // Extension sans carte chez TCGdex (sinon « Manquantes »
+                                    // annoncerait à tort une extension complète).
+                                    set.cards.isEmpty() -> EMPTY_SET_MESSAGE
+                                    filter == CardFilter.Missing -> "Aucune carte manquante : extension complète !"
                                     else -> "Aucune carte à afficher."
                                 },
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

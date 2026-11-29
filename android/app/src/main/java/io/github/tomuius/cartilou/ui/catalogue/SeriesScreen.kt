@@ -13,33 +13,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.tomuius.cartilou.data.tcgdex.SerieBrief
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
+import io.github.tomuius.cartilou.data.catalogue.Block
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
+import io.github.tomuius.cartilou.ui.common.BlockLogo
 import io.github.tomuius.cartilou.ui.common.CartilouLogoTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.LoadViewModel
-import io.github.tomuius.cartilou.ui.common.SerieLogo
 
 /**
- * Séries masquées dans le catalogue (et dans le choix de l'extension à
- * scanner). « tcgp » : TCG Pocket, le jeu de cartes sur téléphone, dont les
- * cartes n'existent pas en vrai.
+ * Charge la liste des séries, telle que Cartilou les range (voir
+ * data/catalogue/Classement.kt) : les séries de TCGdex, les plus récentes en
+ * haut, puis Wizards et les blocs du bas. Les séries masquées et les blocs
+ * vides n'y sont pas.
  */
-internal val HIDDEN_SERIES = setOf("tcgp")
+class SeriesViewModel : LoadViewModel<List<Block>>({ Catalogue.blocks() })
 
 /**
- * Charge la liste des séries, sans les séries masquées.
- *
- * TCGdex les renvoie de la plus ancienne à la plus récente (constaté en test
- * le 26/11/2026) : on inverse l'ordre pour avoir les plus récentes en haut.
+ * Premier écran : la liste des séries. Un appui ouvre la série (le choix entre
+ * la liste de ses extensions et, s'il n'y en a qu'une, ses cartes, se fait dans
+ * CartilouNavigation.kt).
  */
-class SeriesViewModel : LoadViewModel<List<SerieBrief>>({
-    Tcgdex.series().filter { it.id !in HIDDEN_SERIES }.asReversed()
-})
-
-/** Premier écran : la liste des séries. Un appui ouvre la série. */
 @Composable
-fun SeriesScreen(onOpenSerie: (SerieBrief) -> Unit) {
+fun SeriesScreen(onOpenBlock: (Block) -> Unit) {
     // viewModel { … } : crée le ViewModel la première fois, puis le réutilise
     // tant que l'écran reste dans l'historique de navigation.
     val viewModel = viewModel { SeriesViewModel() }
@@ -47,14 +42,14 @@ fun SeriesScreen(onOpenSerie: (SerieBrief) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     Scaffold(topBar = { CartilouLogoTopBar() }) { innerPadding ->
-        LoadStateContent(state, onRetry = viewModel::reload, modifier = Modifier.padding(innerPadding)) { series ->
+        LoadStateContent(state, onRetry = viewModel::reload, modifier = Modifier.padding(innerPadding)) { blocks ->
             // LazyColumn : liste qui ne dessine que les lignes visibles à l'écran.
             LazyColumn {
-                items(series, key = { it.id }) { serie ->
+                items(blocks, key = { it.id }) { block ->
                     ListItem(
-                        headlineContent = { Text(serie.name) },
-                        leadingContent = { SerieLogo(serie.logo, serie.name) },
-                        modifier = Modifier.clickable { onOpenSerie(serie) },
+                        headlineContent = { Text(block.name) },
+                        leadingContent = { BlockLogo(block) },
+                        modifier = Modifier.clickable { onOpenBlock(block) },
                     )
                     HorizontalDivider()
                 }

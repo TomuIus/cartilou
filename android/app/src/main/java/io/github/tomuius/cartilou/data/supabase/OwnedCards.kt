@@ -3,9 +3,9 @@ package io.github.tomuius.cartilou.data.supabase
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.tcgdex.Card
 import io.github.tomuius.cartilou.data.tcgdex.CardVariants
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -90,7 +90,12 @@ internal data class OwnedCardRow(
     @SerialName("serie_id") val serieId: String,
 )
 
-/** Une version d'une carte possédée, telle que gardée en mémoire pour Ma collection. */
+/**
+ * Une version d'une carte possédée, telle que gardée en mémoire pour Ma collection.
+ * [serieId] : la série TCGdex enregistrée à l'ajout (« gym » pour une extension
+ * lue en anglais). Depuis le 29/11/2026, Ma collection ne s'en sert plus pour
+ * ranger les cartes : elle suit le classement de Cartilou, d'après [setId].
+ */
 data class OwnedCard(
     val cardId: String,
     val version: CardVersion,
@@ -347,10 +352,13 @@ object OwnedCards {
     private fun requireUserId(): String = Account.currentUserId()
         ?: throw DisplayableException("Vous n'êtes plus connecté. Reconnectez-vous dans l'onglet Compte.")
 
-    /** La série d'une extension : une carte TCGdex ne la donne pas, son extension si. */
+    /**
+     * La série TCGdex d'une extension (pour la colonne « serie_id ») : une carte
+     * TCGdex ne la donne pas, son extension si. Lue dans la langue de l'extension.
+     */
     private suspend fun serieIdOf(setId: String): String {
         serieBySet[setId]?.let { return it }
-        val serieId = Tcgdex.set(setId).serie?.id
+        val serieId = Catalogue.set(setId).serie?.id
             ?: throw DisplayableException("TCGdex n'indique pas la série de cette extension : la carte ne peut pas être enregistrée.")
         serieBySet[setId] = serieId
         return serieId

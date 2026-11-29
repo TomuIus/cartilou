@@ -18,24 +18,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.supabase.OwnedCards
 import io.github.tomuius.cartilou.data.tcgdex.CardBrief
 import io.github.tomuius.cartilou.data.tcgdex.CardSet
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
 import io.github.tomuius.cartilou.ui.common.CardTile
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
+import io.github.tomuius.cartilou.ui.common.EMPTY_SET_MESSAGE
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.LoadViewModel
 import io.github.tomuius.cartilou.ui.common.QuickEntryBar
 import io.github.tomuius.cartilou.ui.common.QuickEntryState
 import io.github.tomuius.cartilou.ui.common.QuickEntryViewModel
 import io.github.tomuius.cartilou.ui.common.ownedCopies
+import io.github.tomuius.cartilou.ui.common.setSubtitle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Charge une extension et la liste de ses cartes (dans l'ordre des numéros, tel que renvoyé par TCGdex). */
-class SetViewModel(setId: String) : LoadViewModel<CardSet>({ Tcgdex.set(setId) })
+/**
+ * Charge une extension et la liste de ses cartes (dans l'ordre des numéros,
+ * tel que renvoyé par TCGdex), dans la langue de l'extension (voir
+ * data/catalogue/Classement.kt).
+ */
+class SetViewModel(setId: String) : LoadViewModel<CardSet>({ Catalogue.set(setId) })
 
 /**
  * Troisième écran : les cartes d'une extension, en grille. Un appui ouvre la
@@ -83,6 +89,16 @@ fun SetScreen(
                         QuickEntryBar(quick, onSignIn = onSignIn)
                     }
                 }
+                // Extension sans carte chez TCGdex : un message plutôt qu'un écran vide.
+                if (set.cards.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = EMPTY_SET_MESSAGE,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                }
                 items(set.cards, key = { it.id }) { card ->
                     if (quick.state == QuickEntryState.On) {
                         // Saisie rapide : nombre d'exemplaires de la version choisie
@@ -106,10 +122,11 @@ fun SetScreen(
 
 private val frenchDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH)
 
-/** Par exemple « 201 cartes · sortie le 14 août 2020 ». */
+/** Par exemple « 201 cartes · sortie le 14 août 2020 » (suivi de « en anglais » s'il y a lieu). */
 private fun setSummary(set: CardSet): String {
     val count = "${set.cards.size} cartes"
     val date = set.releaseDate
         ?.let { runCatching { LocalDate.parse(it).format(frenchDate) }.getOrNull() }
-    return if (date != null) "$count · sortie le $date" else count
+    val summary = if (date != null) "$count · sortie le $date" else count
+    return setSubtitle(set.id, summary) ?: summary
 }

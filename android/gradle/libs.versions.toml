@@ -17,9 +17,12 @@ kotlin = "2.4.21"
 composeBom = "2026.02.01"
 # Navigation 3 : passage d'un écran à l'autre (même version que Canapilou).
 nav3 = "1.2.2"
-# Ktor : la bibliothèque réseau, pour TCGdex maintenant et pour Supabase plus
-# tard (même version que Canapilou).
-ktor = "3.6.0"
+# Ktor : la bibliothèque réseau, pour TCGdex, Supabase et les images (Coil).
+# 3.6.1 au lieu de 3.6.0 (version de Canapilou) : corrige le plantage au
+# défilement rapide, quand une image en cours de téléchargement est annulée
+# (bogue KTOR-9848 du moteur Android, d'après les notes de version de Ktor ;
+# décision du 29/11/2026).
+ktor = "3.6.1"
 # Coil : affichage des images (cartes, logos), téléchargées par Ktor (même
 # version que Canapilou, qui la branche sur OkHttp).
 coil = "3.6.3"

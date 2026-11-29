@@ -25,37 +25,25 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.tomuius.cartilou.data.catalogue.Block
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
-import io.github.tomuius.cartilou.data.tcgdex.SerieBrief
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
-import io.github.tomuius.cartilou.ui.catalogue.HIDDEN_SERIES
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.LoadViewModel
 import io.github.tomuius.cartilou.ui.common.SetLogo
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import io.github.tomuius.cartilou.ui.common.setSubtitle
 import java.text.Normalizer
 
 // Le choix de l'extension à scanner (décisions du 28/11/2026 : seulement dans
 // l'extension choisie, option A ; choix dans l'onglet Scanner, option A).
 
-/** Une série et ses extensions, les plus récentes d'abord. */
-class SerieWithSets(val serie: SerieBrief, val sets: List<CardSetBrief>)
-
 /**
- * Charge toutes les séries (sauf les séries masquées) et leurs extensions, les
- * plus récentes en haut, comme dans le catalogue. Une requête par série la
- * première fois (lancées en même temps), puis le cache de 7 jours.
+ * Charge les séries et leurs extensions, rangées comme dans le Catalogue
+ * (voir data/catalogue/Classement.kt) : déjà en mémoire si le Catalogue a été
+ * ouvert, sinon lues comme pour le Catalogue.
  */
-class SetPickerViewModel : LoadViewModel<List<SerieWithSets>>({
-    coroutineScope {
-        Tcgdex.series().filter { it.id !in HIDDEN_SERIES }.asReversed()
-            .map { serie -> async { SerieWithSets(serie, Tcgdex.serie(serie.id).sets.asReversed()) } }
-            .awaitAll()
-    }
-})
+class SetPickerViewModel : LoadViewModel<List<Block>>({ Catalogue.blocks() })
 
 /**
  * La fenêtre de choix, en plein écran : un champ de recherche, « Toutes les
@@ -99,18 +87,19 @@ fun SetPickerDialog(onPick: (CardSetBrief?) -> Unit, onDismiss: () -> Unit) {
                             }
                         }
                         shown.forEach { group ->
-                            item(key = "serie-${group.serie.id}") {
+                            item(key = "serie-${group.id}") {
                                 Text(
-                                    text = group.serie.name,
+                                    text = group.name,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
                                 )
                             }
-                            items(group.sets, key = { "set-${group.serie.id}-${it.id}" }) { set ->
+                            items(group.sets, key = { "set-${group.id}-${it.id}" }) { set ->
+                                val subtitle = setSubtitle(set.id, set.cardCount?.official?.let { "$it cartes" })
                                 ListItem(
                                     headlineContent = { Text(set.name) },
-                                    supportingContent = set.cardCount?.official?.let { count -> @Composable { Text("$count cartes") } },
+                                    supportingContent = subtitle?.let { text -> @Composable { Text(text) } },
                                     leadingContent = { SetLogo(set) },
                                     modifier = Modifier.clickable { onPick(set) },
                                 )
@@ -137,15 +126,15 @@ fun SetPickerDialog(onPick: (CardSetBrief?) -> Unit, onDismiss: () -> Unit) {
  * accents ni des majuscules). Si c'est le nom de la série qui correspond, on
  * garde toutes ses extensions.
  */
-private fun filterSeries(series: List<SerieWithSets>, query: String): List<SerieWithSets> {
+private fun filterSeries(series: List<Block>, query: String): List<Block> {
     val wanted = simplified(query.trim())
     if (wanted.isEmpty()) return series
     return series.mapNotNull { group ->
-        if (simplified(group.serie.name).contains(wanted)) {
+        if (simplified(group.name).contains(wanted)) {
             group
         } else {
             val sets = group.sets.filter { simplified(it.name).contains(wanted) }
-            if (sets.isEmpty()) null else SerieWithSets(group.serie, sets)
+            if (sets.isEmpty()) null else group.copy(sets = sets)
         }
     }
 }

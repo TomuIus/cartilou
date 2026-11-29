@@ -11,6 +11,17 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
+ * Langue des données TCGdex. Elle fait partie de l'adresse (« …/v2/fr/… ») et
+ * du nom des fichiers du cache. Le français partout, sauf pour les extensions
+ * que TCGdex n'a qu'en anglais (liste dans data/catalogue/Classement.kt,
+ * décisions du 29/11/2026).
+ */
+enum class Lang(val code: String) {
+    FR("fr"),
+    EN("en"),
+}
+
+/**
  * Le client TCGdex : toutes les requêtes vers l'API passent par ici.
  *
  * « object » : il n'en existe qu'un seul exemplaire dans toute l'appli. Il doit
@@ -25,11 +36,8 @@ import java.io.File
  */
 object Tcgdex {
 
-    /** Langue des données. Elle fait partie de l'adresse et du nom des fichiers du cache. */
-    private const val LANG = "fr"
-
-    /** Adresse de l'API dans cette langue. */
-    private const val API = "https://api.tcgdex.net/v2/$LANG"
+    /** Adresse de l'API, sans la langue (ajoutée à chaque requête). */
+    private const val API = "https://api.tcgdex.net/v2"
 
     private val client = HttpClient(Android) {
         // Une réponse d'erreur (404, 500…) déclenche une exception, que
@@ -57,17 +65,22 @@ object Tcgdex {
         cache = TcgdexCache(File(cacheDir, "tcgdex"))
     }
 
+    // La langue est toujours indiquée pour une extension et une carte (pas de
+    // valeur par défaut) : elle dépend de l'extension, et un oubli doit se
+    // voir à la compilation. Voir Catalogue.set et Catalogue.card, qui la
+    // choisissent d'après le classement.
+
     /** Toutes les séries (GET /v2/fr/series). */
-    suspend fun series(): List<SerieBrief> = getCached("series")
+    suspend fun series(lang: Lang = Lang.FR): List<SerieBrief> = getCached(lang, "series")
 
     /** Une série et ses extensions (GET /v2/fr/series/{id}). */
-    suspend fun serie(id: String): Serie = getCached("series", id)
+    suspend fun serie(id: String, lang: Lang = Lang.FR): Serie = getCached(lang, "series", id)
 
-    /** Une extension et ses cartes (GET /v2/fr/sets/{id}). */
-    suspend fun set(id: String): CardSet = getCached("sets", id)
+    /** Une extension et ses cartes (GET /v2/{langue}/sets/{id}). */
+    suspend fun set(id: String, lang: Lang): CardSet = getCached(lang, "sets", id)
 
-    /** Une carte complète (GET /v2/fr/cards/{id}, par exemple swsh3-136). */
-    suspend fun card(id: String): Card = getCached("cards", id)
+    /** Une carte complète (GET /v2/{langue}/cards/{id}, par exemple swsh3-136). */
+    suspend fun card(id: String, lang: Lang): Card = getCached(lang, "cards", id)
 
     /**
      * Toutes les cartes, en bref : identifiant, numéro, nom, image
@@ -77,35 +90,40 @@ object Tcgdex {
      * défaut : on reçoit toute la liste d'un coup (taille non vérifiée,
      * probablement quelques Mo ; gardée 7 jours dans le cache comme le reste).
      */
-    suspend fun allCards(): List<CardBrief> = getCached("cards")
-
-    /** Toutes les extensions, en bref, avec leur nombre de cartes (GET /v2/fr/sets). */
-    suspend fun allSets(): List<CardSetBrief> = getCached("sets")
+    suspend fun allCards(lang: Lang = Lang.FR): List<CardBrief> = getCached(lang, "cards")
 
     /**
-     * Demande une adresse (par exemple « sets », « swsh3 ») en passant par le
-     * cache, puis transforme le JSON en objet du type attendu (T).
+     * Toutes les extensions, en bref, avec leur nombre de cartes (GET
+     * /v2/{langue}/sets). Constaté le 29/11/2026 : ni date de sortie ni série
+     * dans cette liste.
+     */
+    suspend fun allSets(lang: Lang = Lang.FR): List<CardSetBrief> = getCached(lang, "sets")
+
+    /**
+     * Demande une adresse (par exemple « sets », « swsh3 ») dans la langue
+     * [lang], en passant par le cache, puis transforme le JSON en objet du
+     * type attendu (T).
      *
      * « inline » + « reified » : Kotlin garde le type T connu à l'exécution,
      * ce qui permet à la lecture du JSON de savoir quel objet construire.
      */
-    private suspend inline fun <reified T> getCached(vararg path: String): T {
-        // Clé du cache, par exemple « fr_sets_swsh3 ».
-        val key = (listOf(LANG) + path).joinToString("_")
-        val text = cache.getOrFetch(key) { fetchText(*path) }
+    private suspend inline fun <reified T> getCached(lang: Lang, vararg path: String): T {
+        // Clé du cache, par exemple « fr_sets_swsh3 » ou « en_sets_gym1 ».
+        val key = (listOf(lang.code) + path).joinToString("_")
+        val text = cache.getOrFetch(key) { fetchText(lang, *path) }
         return try {
             json.decodeFromString<T>(text)
         } catch (e: SerializationException) {
             // Copie illisible (abîmée, ou d'une forme ancienne) : on l'efface et
             // on redemande une seule fois à TCGdex.
             cache.remove(key)
-            json.decodeFromString<T>(cache.getOrFetch(key) { fetchText(*path) })
+            json.decodeFromString<T>(cache.getOrFetch(key) { fetchText(lang, *path) })
         }
     }
 
     /** La requête elle-même : renvoie le texte JSON brut. */
-    private suspend fun fetchText(vararg path: String): String =
-        client.get(API) { url { appendPathSegments(*path) } }.bodyAsText()
+    private suspend fun fetchText(lang: Lang, vararg path: String): String =
+        client.get(API) { url { appendPathSegments(lang.code, *path) } }.bodyAsText()
 }
 
 // Adresses des images. TCGdex donne une adresse de base, à compléter :
@@ -119,8 +137,10 @@ object Tcgdex {
 
 /**
  * Image d'une carte, en petite (« low ») ou grande (« high ») qualité :
- * en webp, puis en png. Toujours dans la langue de la carte (pas d'image
- * anglaise, pour ne pas montrer une carte différente de la carte française).
+ * en webp, puis en png. Toujours dans la langue des données de la carte :
+ * jamais d'image anglaise pour une carte française (ce serait une carte
+ * différente) ; l'image anglaise seulement pour les extensions que TCGdex n'a
+ * qu'en anglais (voir Classement.kt).
  */
 fun cardImageUrls(image: String?, quality: String = "low"): List<String> =
     if (image == null) emptyList() else listOf("$image/$quality.webp", "$image/$quality.png")

@@ -1,5 +1,6 @@
 package io.github.tomuius.cartilou.ui.common
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -11,25 +12,44 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.tomuius.cartilou.data.catalogue.Block
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
 import io.github.tomuius.cartilou.data.tcgdex.assetUrls
 
-// Logos des séries et des extensions, communs au Catalogue et à Ma collection.
+// Logos des séries (blocs) et des extensions, communs au Catalogue, à Ma
+// collection et au choix de l'extension à scanner.
 // Sans logo (absent chez TCGdex, ou aucune adresse ne se charge), on affiche
 // à la place les initiales du nom dans une pastille (décision du 26/11/2026).
 
-/** Le logo d'une série, sinon les initiales de son nom. */
+/**
+ * Le logo d'un bloc de la liste des séries (voir data/catalogue) : l'image de
+ * l'appli s'il en a une (Wizards), sinon le logo de la série chez TCGdex,
+ * sinon une pastille (texte choisi dans le classement, ou initiales du nom).
+ */
 @Composable
-fun SerieLogo(logo: String?, name: String) {
-    FallbackImage(
-        urls = assetUrls(logo),
-        contentDescription = null, // purement décoratif : le nom est écrit à côté
-        modifier = Modifier.size(width = 72.dp, height = 40.dp),
-        onAllFailed = { InitialsBadge(initials(name)) },
-    )
+fun BlockLogo(block: Block) {
+    val modifier = Modifier.size(width = 72.dp, height = 40.dp)
+    val res = block.logoRes
+    if (res != null) {
+        Image(
+            painter = painterResource(res),
+            contentDescription = null, // purement décoratif : le nom est écrit à côté
+            contentScale = ContentScale.Fit,
+            modifier = modifier,
+        )
+    } else {
+        FallbackImage(
+            urls = assetUrls(block.logoUrl),
+            contentDescription = null,
+            modifier = modifier,
+            onAllFailed = { InitialsBadge(block.badge ?: initials(block.name)) },
+        )
+    }
 }
 
 /**

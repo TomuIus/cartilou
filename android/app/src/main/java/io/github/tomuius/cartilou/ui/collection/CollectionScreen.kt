@@ -26,17 +26,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.tomuius.cartilou.data.catalogue.Block
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
+import io.github.tomuius.cartilou.data.catalogue.blockIdBySet
 import io.github.tomuius.cartilou.data.supabase.Account
 import io.github.tomuius.cartilou.data.supabase.AccountState
 import io.github.tomuius.cartilou.data.supabase.DisplayableException
 import io.github.tomuius.cartilou.data.supabase.OwnedCard
 import io.github.tomuius.cartilou.data.supabase.OwnedCards
-import io.github.tomuius.cartilou.data.tcgdex.SerieBrief
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
+import io.github.tomuius.cartilou.ui.common.BlockLogo
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.LoadViewModel
-import io.github.tomuius.cartilou.ui.common.SerieLogo
 import io.github.tomuius.cartilou.ui.common.TilouImage
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -96,8 +97,8 @@ class CollectionViewModel : ViewModel() {
     }
 }
 
-/** Les séries chez TCGdex, les plus récentes en haut (comme dans le Catalogue). */
-class OwnedSeriesViewModel : LoadViewModel<List<SerieBrief>>({ Tcgdex.series().asReversed() })
+/** Les séries telles que Cartilou les range, dans le même ordre que le Catalogue. */
+class OwnedSeriesViewModel : LoadViewModel<List<Block>>({ Catalogue.blocks() })
 
 /**
  * L'onglet « Ma collection » : les séries dont vous possédez au moins une
@@ -106,7 +107,7 @@ class OwnedSeriesViewModel : LoadViewModel<List<SerieBrief>>({ Tcgdex.series().a
  * [onSignIn] : ouvre l'onglet Compte pour se connecter.
  */
 @Composable
-fun CollectionScreen(onSignIn: () -> Unit, onOpenSerie: (SerieBrief) -> Unit) {
+fun CollectionScreen(onSignIn: () -> Unit, onOpenBlock: (Block) -> Unit) {
     val viewModel = viewModel { CollectionViewModel() }
 
     Scaffold(topBar = { CartilouTopBar("Ma collection") }) { innerPadding ->
@@ -121,14 +122,23 @@ fun CollectionScreen(onSignIn: () -> Unit, onOpenSerie: (SerieBrief) -> Unit) {
                 Text(status.message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)
                 Button(onClick = viewModel::reload) { Text("Réessayer") }
             }
-            CollectionStatus.Ready -> OwnedSeriesList(onOpenSerie, modifier)
+            CollectionStatus.Ready -> OwnedSeriesList(onOpenBlock, modifier)
         }
     }
 }
 
-/** La liste des séries possédées, avec un résumé de la collection en haut. */
+/**
+ * La liste des séries possédées, avec un résumé de la collection en haut.
+ *
+ * Chaque carte est rangée d'après son extension (colonne « extension_id ») et
+ * le classement de Cartilou, et non plus d'après la série TCGdex enregistrée à
+ * l'ajout (« serie_id ») : depuis le 29/11/2026, une série de Cartilou peut
+ * réunir plusieurs séries TCGdex (Wizards = Base + Neo + e-cards).
+ * Une carte d'une extension absente du classement (série masquée, extension
+ * retirée par TCGdex) n'apparaît dans aucune série, mais compte dans le résumé.
+ */
 @Composable
-private fun OwnedSeriesList(onOpenSerie: (SerieBrief) -> Unit, modifier: Modifier) {
+private fun OwnedSeriesList(onOpenBlock: (Block) -> Unit, modifier: Modifier) {
     val owned = OwnedCards.collection.collectAsStateWithLifecycle().value.orEmpty()
     if (owned.isEmpty()) {
         // Tilou à côté du message, comme la liste vide de Canapilou.
@@ -151,11 +161,14 @@ private fun OwnedSeriesList(onOpenSerie: (SerieBrief) -> Unit, modifier: Modifie
 
     val seriesViewModel = viewModel { OwnedSeriesViewModel() }
     val state by seriesViewModel.state.collectAsStateWithLifecycle()
-    // remember(owned) : recalculé seulement quand la collection change.
-    val countBySerie = remember(owned) { distinctCardCounts(owned) { it.serieId } }
 
-    LoadStateContent(state, onRetry = seriesViewModel::reload, modifier = modifier) { series ->
-        val ownedSeries = series.filter { it.id in countBySerie }
+    LoadStateContent(state, onRetry = seriesViewModel::reload, modifier = modifier) { blocks ->
+        // remember(owned, blocks) : recalculé seulement quand la collection ou les séries changent.
+        val countByBlock = remember(owned, blocks) {
+            val blockOf = blockIdBySet(blocks)
+            distinctCardCounts(owned.filter { it.setId in blockOf }) { blockOf.getValue(it.setId) }
+        }
+        val ownedBlocks = blocks.filter { it.id in countByBlock }
         LazyColumn {
             item {
                 Text(
@@ -165,12 +178,12 @@ private fun OwnedSeriesList(onOpenSerie: (SerieBrief) -> Unit, modifier: Modifie
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
-            items(ownedSeries, key = { it.id }) { serie ->
+            items(ownedBlocks, key = { it.id }) { block ->
                 ListItem(
-                    headlineContent = { Text(serie.name) },
-                    supportingContent = { Text(cardsText(countBySerie.getValue(serie.id))) },
-                    leadingContent = { SerieLogo(serie.logo, serie.name) },
-                    modifier = Modifier.clickable { onOpenSerie(serie) },
+                    headlineContent = { Text(block.name) },
+                    supportingContent = { Text(cardsText(countByBlock.getValue(block.id))) },
+                    leadingContent = { BlockLogo(block) },
+                    modifier = Modifier.clickable { onOpenBlock(block) },
                 )
                 HorizontalDivider()
             }

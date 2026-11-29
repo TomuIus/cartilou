@@ -44,13 +44,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tomuius.cartilou.R
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.scan.BasketItem
 import io.github.tomuius.cartilou.data.scan.ScanBasket
 import io.github.tomuius.cartilou.data.supabase.Account
 import io.github.tomuius.cartilou.data.supabase.DisplayableException
 import io.github.tomuius.cartilou.data.supabase.OwnedCards
 import io.github.tomuius.cartilou.data.supabase.proposedVersion
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
 import io.github.tomuius.cartilou.ui.common.CardImage
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.QuickVersion
@@ -82,13 +82,16 @@ class ScannedCardsViewModel : ViewModel() {
     var needsSignIn by mutableStateOf(false)
         private set
 
-    /** Nom de chaque extension, d'après son identifiant (liste en cache, déjà lue par le scan). */
+    /**
+     * Nom de chaque extension, d'après son identifiant (listes en cache, déjà
+     * lues par le scan), extensions anglaises du classement comprises.
+     */
     private var setNames by mutableStateOf<Map<String, String>>(emptyMap())
 
     init {
         viewModelScope.launch {
             try {
-                setNames = Tcgdex.allSets().associate { it.id to it.name }
+                setNames = Catalogue.allSetBriefs().associate { it.id to it.name }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -102,7 +105,10 @@ class ScannedCardsViewModel : ViewModel() {
      * l'identifiant de la carte (« base1-10 » → « base1 », même hypothèse que
      * dans CardMatcher).
      */
-    fun setNameOf(item: BasketItem): String? = setNames[item.cardId.removeSuffix("-${item.localId}")]
+    fun setNameOf(item: BasketItem): String? = setNames[setIdOf(item)]
+
+    /** L'extension d'une carte scannée, d'après son identifiant (« base1-10 » → « base1 »). */
+    private fun setIdOf(item: BasketItem): String = item.cardId.removeSuffix("-${item.localId}")
 
     /**
      * Ajoute toutes les cartes scannées à la collection, ligne par ligne. Chaque
@@ -125,8 +131,9 @@ class ScannedCardsViewModel : ViewModel() {
             for (item in ScanBasket.items.value.reversed()) {
                 try {
                     // La fiche donne l'extension et, pour « Proposée », la version.
+                    // Elle est lue dans la langue de l'extension (voir Classement.kt).
                     val card = try {
-                        Tcgdex.card(item.cardId)
+                        Catalogue.card(item.cardId, setIdOf(item))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

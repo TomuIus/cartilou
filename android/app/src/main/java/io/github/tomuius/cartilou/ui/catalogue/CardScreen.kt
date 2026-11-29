@@ -18,26 +18,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.tcgdex.Card
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
 import io.github.tomuius.cartilou.ui.common.CardImage
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.LoadViewModel
 
-/** Charge la fiche complète d'une carte. */
-class CardViewModel(cardId: String) : LoadViewModel<Card>({ Tcgdex.card(cardId) })
+/** Charge la fiche complète d'une carte, dans la langue de son extension [setId]. */
+class CardViewModel(cardId: String, setId: String) : LoadViewModel<Card>({ Catalogue.card(cardId, setId) })
 
 /**
  * Quatrième écran : la fiche d'une carte. Grande image, nom, la partie
  * « Ma collection » (voir OwnedVersions.kt), puis les informations utiles
  * à la collection.
  *
+ * [setId] : l'extension de la carte, qui décide de la langue des données.
  * [onSignIn] : ouvre l'onglet Compte (bouton affiché si l'on n'est pas connecté).
  */
 @Composable
-fun CardScreen(cardId: String, cardName: String, onBack: () -> Unit, onSignIn: () -> Unit) {
-    val viewModel = viewModel { CardViewModel(cardId) }
+fun CardScreen(cardId: String, setId: String, cardName: String, onBack: () -> Unit, onSignIn: () -> Unit) {
+    val viewModel = viewModel { CardViewModel(cardId, setId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     Scaffold(topBar = { CartilouTopBar(cardName, onBack = onBack) }) { innerPadding ->

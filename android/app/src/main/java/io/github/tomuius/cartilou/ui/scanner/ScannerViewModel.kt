@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
+import io.github.tomuius.cartilou.data.catalogue.isEnglishSet
 import io.github.tomuius.cartilou.data.scan.CardImageHash
 import io.github.tomuius.cartilou.data.scan.CardMatcher
 import io.github.tomuius.cartilou.data.scan.GrayThumbnail
@@ -104,6 +106,14 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
 
     private var matcher: CardMatcher? = null
 
+    /**
+     * Pour une extension que TCGdex n'a qu'en anglais (décisions du 29/11/2026) :
+     * une recherche limitée à ses cartes anglaises, qui ne sont pas dans la
+     * liste de toutes les cartes (en français). null sinon.
+     * Revers : sans extension choisie, ces cartes ne sont pas reconnues.
+     */
+    private var setMatcher: CardMatcher? = null
+
     /** La version donnée à chaque nouvelle carte scannée. */
     var selected by mutableStateOf(QuickVersion.Proposed)
 
@@ -197,7 +207,9 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
                 // JSON) et préparation de la recherche en arrière-plan
                 // (Dispatchers.Default), pour ne pas figer l'écran.
                 matcher = withContext(Dispatchers.Default) {
-                    CardMatcher(Tcgdex.allCards(), Tcgdex.allSets())
+                    // Les extensions anglaises du classement sont dans la liste des
+                    // extensions (pour leur nom), mais pas leurs cartes.
+                    CardMatcher(Tcgdex.allCards(), Catalogue.allSetBriefs())
                 }
                 CatalogState.Ready
             } catch (e: CancellationException) {
@@ -223,7 +235,8 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
             testText = testTextOf(frame)
             testThumbnail = lastThumbnail
         }
-        val matcher = matcher ?: return
+        // Extension anglaise choisie : sa propre recherche ; sinon, la recherche commune.
+        val matcher = setMatcher ?: matcher ?: return
         if (choice != null || comparing) return // un choix ou une comparaison est en cours : on attend
         if (selectedSet != null && selectedCardIds == null) return // l'extension choisie se charge encore
         when (val result = matcher.match(frame.lines, selectedCardIds)) {
@@ -389,13 +402,14 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
 
     /**
      * Ne chercher que parmi les cartes de [set] (null : toutes les extensions).
-     * La liste des cartes de l'extension est lue chez TCGdex (une requête la
-     * première fois, puis le cache).
+     * La liste des cartes de l'extension est lue chez TCGdex, dans la langue de
+     * l'extension (une requête la première fois, puis le cache).
      */
     fun selectSet(set: CardSetBrief?) {
         setLoading?.cancel()
         selectedSet = set
         selectedCardIds = null
+        setMatcher = null
         pendingKey = null
         inViewIds = emptySet()
         if (set == null) {
@@ -405,7 +419,10 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
         status = "Préparation de « ${set.name} »…"
         setLoading = viewModelScope.launch {
             try {
-                selectedCardIds = Tcgdex.set(set.id).cards.map { it.id }.toSet()
+                val cards = Catalogue.set(set.id).cards
+                // Extension anglaise : ses cartes ne sont pas dans la recherche commune.
+                setMatcher = if (isEnglishSet(set.id)) CardMatcher(cards, listOf(set)) else null
+                selectedCardIds = cards.map { it.id }.toSet()
                 status = defaultStatus()
             } catch (e: CancellationException) {
                 throw e
@@ -417,5 +434,5 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
     }
 
     /** Le nom de l'extension d'une carte (pour départager des cartes), si connu. */
-    fun setNameOf(card: CardBrief): String? = matcher?.setNameOf(card)
+    fun setNameOf(card: CardBrief): String? = matcher?.setNameOf(card) ?: setMatcher?.setNameOf(card)
 }

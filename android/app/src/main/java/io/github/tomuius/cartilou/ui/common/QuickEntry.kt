@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.tomuius.cartilou.R
+import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.supabase.Account
 import io.github.tomuius.cartilou.data.supabase.AccountState
 import io.github.tomuius.cartilou.data.supabase.CardVersion
@@ -41,7 +42,6 @@ import io.github.tomuius.cartilou.data.supabase.OwnedCard
 import io.github.tomuius.cartilou.data.supabase.OwnedCards
 import io.github.tomuius.cartilou.data.supabase.proposedVersion
 import io.github.tomuius.cartilou.data.tcgdex.CardBrief
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -125,10 +125,11 @@ class QuickEntryViewModel(private val setId: String) : ViewModel() {
             return
         }
         // « Proposée » : la version dépend de la carte, indiquée sur sa fiche
-        // TCGdex (une requête la première fois, puis lue dans le cache).
+        // TCGdex (une requête la première fois, puis lue dans le cache), lue
+        // dans la langue de l'extension.
         viewModelScope.launch {
             try {
-                val version = proposedVersion(Tcgdex.card(card.id).variants)
+                val version = proposedVersion(Catalogue.card(card.id, setId).variants)
                 OwnedCards.changeQuantity(card.id, setId, version, delta, onError = { message = it })
             } catch (e: CancellationException) {
                 throw e
