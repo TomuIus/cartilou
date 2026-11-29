@@ -142,8 +142,15 @@ object Tcgdex {
  * différente) ; l'image anglaise seulement pour les extensions que TCGdex n'a
  * qu'en anglais (voir Classement.kt).
  */
-fun cardImageUrls(image: String?, quality: String = "low"): List<String> =
-    if (image == null) emptyList() else listOf("$image/$quality.webp", "$image/$quality.png")
+fun cardImageUrls(image: String?, quality: String = "low"): List<String> = when {
+    image == null -> emptyList()
+    // Image du catalogue maison (stockage Supabase) : une adresse complète, une seule qualité.
+    !image.startsWith(TCGDEX_ASSETS) -> listOf(image)
+    else -> listOf("$image/$quality.webp", "$image/$quality.png")
+}
+
+/** Le début des adresses d'images de TCGdex ; les autres viennent du catalogue maison. */
+private const val TCGDEX_ASSETS = "https://assets.tcgdex.net/"
 
 /**
  * Logo ou symbole d'une série ou d'une extension : en français (webp, puis
@@ -153,6 +160,8 @@ fun cardImageUrls(image: String?, quality: String = "low"): List<String> =
  */
 fun assetUrls(asset: String?): List<String> {
     if (asset == null) return emptyList()
+    // Logo du catalogue maison (stockage Supabase) : une adresse complète.
+    if (!asset.startsWith(TCGDEX_ASSETS)) return listOf(asset)
     val english = asset.replace("/fr/", "/en/")
     return buildList {
         add("$asset.webp")

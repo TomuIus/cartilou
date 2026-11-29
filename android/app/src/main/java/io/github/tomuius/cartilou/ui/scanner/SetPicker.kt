@@ -26,11 +26,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tomuius.cartilou.data.catalogue.Block
-import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
+import io.github.tomuius.cartilou.ui.common.BlocksViewModel
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
-import io.github.tomuius.cartilou.ui.common.LoadViewModel
 import io.github.tomuius.cartilou.ui.common.SetLogo
 import io.github.tomuius.cartilou.ui.common.setSubtitle
 import java.text.Normalizer
@@ -41,9 +40,9 @@ import java.text.Normalizer
 /**
  * Charge les séries et leurs extensions, rangées comme dans le Catalogue
  * (voir data/catalogue/Classement.kt) : déjà en mémoire si le Catalogue a été
- * ouvert, sinon lues comme pour le Catalogue.
+ * ouvert, sinon lues comme pour le Catalogue. Extensions maison comprises.
  */
-class SetPickerViewModel : LoadViewModel<List<Block>>({ Catalogue.blocks() })
+class SetPickerViewModel : BlocksViewModel()
 
 /**
  * La fenêtre de choix, en plein écran : un champ de recherche, « Toutes les

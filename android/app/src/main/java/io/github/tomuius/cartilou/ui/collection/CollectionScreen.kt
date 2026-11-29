@@ -27,7 +27,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tomuius.cartilou.data.catalogue.Block
-import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.catalogue.blockIdBySet
 import io.github.tomuius.cartilou.data.supabase.Account
 import io.github.tomuius.cartilou.data.supabase.AccountState
@@ -35,9 +34,9 @@ import io.github.tomuius.cartilou.data.supabase.DisplayableException
 import io.github.tomuius.cartilou.data.supabase.OwnedCard
 import io.github.tomuius.cartilou.data.supabase.OwnedCards
 import io.github.tomuius.cartilou.ui.common.BlockLogo
+import io.github.tomuius.cartilou.ui.common.BlocksViewModel
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
-import io.github.tomuius.cartilou.ui.common.LoadViewModel
 import io.github.tomuius.cartilou.ui.common.TilouImage
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -97,8 +96,8 @@ class CollectionViewModel : ViewModel() {
     }
 }
 
-/** Les séries telles que Cartilou les range, dans le même ordre que le Catalogue. */
-class OwnedSeriesViewModel : LoadViewModel<List<Block>>({ Catalogue.blocks() })
+/** Les séries telles que Cartilou les range, dans le même ordre que le Catalogue (rechargées à la connexion). */
+class OwnedSeriesViewModel : BlocksViewModel()
 
 /**
  * L'onglet « Ma collection » : les séries dont vous possédez au moins une

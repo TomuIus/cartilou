@@ -66,10 +66,11 @@ fun SerieScreen(
 
 /**
  * Le nombre de cartes à afficher, par exemple « 198 cartes (+ 60 secrètes) ».
- * Renvoie null si TCGdex ne donne pas ce nombre.
+ * Sans total imprimé (extension maison comme un calendrier), le nombre de
+ * cartes. Renvoie null si l'on ne connaît ni l'un ni l'autre.
  */
 private fun cardCountText(count: CardCount?): String? {
-    val official = count?.official ?: return null
+    val official = count?.official ?: count?.total ?: return null
     val secret = (count?.total ?: official) - official
     return if (secret > 0) "$official cartes (+ $secret secrètes)" else "$official cartes"
 }

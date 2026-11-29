@@ -86,6 +86,8 @@ private fun CardDetails(card: Card) {
         DetailRow("Rareté", card.rarity)
         DetailRow("Catégorie", card.category)
         DetailRow("Illustrateur", card.illustrator)
+        // Seulement pour les cartes du catalogue maison (décision du 29/11/2026).
+        DetailRow("Note", card.note)
     }
 }
 

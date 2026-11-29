@@ -20,7 +20,9 @@ import io.github.jan.supabase.postgrest.Postgrest
  */
 object Supabase {
 
-    private const val URL = "https://lrmcbzvnafwwefiublrl.supabase.co"
+    // « internal » : l'adresse sert aussi au catalogue maison (adresse
+    // publique de ses images, voir data/catalogue/Maison.kt).
+    internal const val URL = "https://lrmcbzvnafwwefiublrl.supabase.co"
     private const val PUBLIC_KEY = "sb_publishable_lv9aMO5MTnOqsvAHLWfy1g_V6XtJFoM"
 
     val client: SupabaseClient = createSupabaseClient(supabaseUrl = URL, supabaseKey = PUBLIC_KEY) {

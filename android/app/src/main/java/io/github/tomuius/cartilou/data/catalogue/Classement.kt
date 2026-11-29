@@ -13,7 +13,8 @@ import io.github.tomuius.cartilou.data.tcgdex.Lang
 // Règles (appliquées par Catalogue.kt) :
 // 1. chaque série TCGdex devient un bloc du même nom, de la plus récente à la
 //    plus ancienne, comme avant — sauf les séries masquées (HIDDEN_SERIES) et
-//    celles reprises par un bloc du bas (BOTTOM_BLOCKS) ;
+//    celles reprises par un bloc du bas (BOTTOM_BLOCKS) ; les extensions
+//    masquées (HIDDEN_SETS) n'apparaissent dans aucun bloc ;
 // 2. les blocs du bas viennent ensuite, dans l'ordre de BOTTOM_BLOCKS ;
 // 3. PLACEMENTS range des extensions ailleurs que dans leur série TCGdex, ou en
 //    ajoute que TCGdex n'a qu'en anglais ;
@@ -27,6 +28,14 @@ import io.github.tomuius.cartilou.data.tcgdex.Lang
 
 /** Séries TCGdex jamais affichées. « tcgp » : TCG Pocket, jeu sur téléphone dont les cartes n'existent pas en vrai. */
 val HIDDEN_SERIES = setOf("tcgp")
+
+/**
+ * Extensions TCGdex jamais affichées (décision du 29/11/2026).
+ * « jumbo » : vide chez TCGdex (0 carte, pour 160 annoncées, constaté le
+ * 29/11/2026), remplacée par la Jumbo du catalogue maison (cl-jumbo). À retirer
+ * d'ici si TCGdex remplit un jour la sienne.
+ */
+val HIDDEN_SETS = setOf("jumbo")
 
 /**
  * Un bloc du bas de la liste.
@@ -50,7 +59,8 @@ val BOTTOM_BLOCKS = listOf(
     BottomBlock("wizards", "Wizards", series = listOf("base", "neo", "ecard"), logo = R.drawable.logo_wizards),
     BottomBlock("promo", "Promo"),
     BottomBlock("ligue", "Ligue Pokémon", series = listOf("pop")),
-    // Série TCGdex « Autre », qui ne contient que les Cartes Jumbo.
+    // Série TCGdex « Autre », qui ne contient que les Cartes Jumbo, vides et
+    // masquées (HIDDEN_SETS) : les Jumbo viennent du catalogue maison (cl-jumbo).
     BottomBlock("jumbo", "Jumbo", series = listOf("misc")),
     BottomBlock("kits", "Kit du dresseur", series = listOf("tk")),
     // Vide chez TCGdex : à remplir nous-mêmes (décision du 29/11/2026).

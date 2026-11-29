@@ -14,19 +14,18 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tomuius.cartilou.data.catalogue.Block
-import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.ui.common.BlockLogo
+import io.github.tomuius.cartilou.ui.common.BlocksViewModel
 import io.github.tomuius.cartilou.ui.common.CartilouLogoTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
-import io.github.tomuius.cartilou.ui.common.LoadViewModel
 
 /**
  * Charge la liste des séries, telle que Cartilou les range (voir
  * data/catalogue/Classement.kt) : les séries de TCGdex, les plus récentes en
  * haut, puis Wizards et les blocs du bas. Les séries masquées et les blocs
- * vides n'y sont pas.
+ * vides n'y sont pas. Rechargée à la connexion (blocs du catalogue maison).
  */
-class SeriesViewModel : LoadViewModel<List<Block>>({ Catalogue.blocks() })
+class SeriesViewModel : BlocksViewModel()
 
 /**
  * Premier écran : la liste des séries. Un appui ouvre la série (le choix entre

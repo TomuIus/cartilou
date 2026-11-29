@@ -36,14 +36,17 @@ fun FallbackImage(
     var index by remember(urls) { mutableIntStateOf(0) }
 
     if (index < urls.size) {
+        val url = urls[index]
         AsyncImage(
-            model = urls[index],
+            model = url,
             contentDescription = contentDescription,
             contentScale = contentScale,
             modifier = modifier,
             onError = { error ->
-                Log.w(TAG, "Image non chargée : ${urls[index]} — ${error.result.throwable}")
-                index++
+                Log.w(TAG, "Image non chargée : $url — ${error.result.throwable}")
+                // On ne passe à l'adresse suivante que si l'on est toujours sur
+                // celle-ci (une erreur arrivée en retard ne fait rien sauter).
+                if (urls.getOrNull(index) == url) index++
             },
         )
     } else {

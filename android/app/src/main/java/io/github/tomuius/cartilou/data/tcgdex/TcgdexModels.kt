@@ -96,6 +96,11 @@ data class Card(
     /** L'extension de la carte, avec son nombre de cartes. */
     val set: CardSetBrief,
     val variants: CardVariants? = null,
+    /**
+     * Note libre : seulement pour les cartes du catalogue maison (absente chez
+     * TCGdex), par exemple le numéro imprimé d'une réédition (décision du 29/11/2026).
+     */
+    val note: String? = null,
 )
 
 /** Une carte, telle qu'elle apparaît dans la liste d'une extension. */
