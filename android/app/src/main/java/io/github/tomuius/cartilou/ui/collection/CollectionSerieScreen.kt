@@ -29,7 +29,8 @@ class OwnedSetsViewModel(serieId: String) :
 
 /**
  * Ma collection, deuxième écran : les extensions d'une série dont vous
- * possédez au moins une carte, avec l'avancement (« 12 / 201 cartes »).
+ * possédez au moins une carte, avec l'avancement (« 12 / 201 cartes » et une
+ * barre de progression).
  * Un appui ouvre l'extension. [serieId] : l'identifiant du bloc.
  */
 @Composable
@@ -60,8 +61,10 @@ fun CollectionSerieScreen(
                             ListItem(
                                 headlineContent = { Text(set.name) },
                                 supportingContent = {
-                                    val progress = progressText(countBySet.getValue(set.id), set.cardCount?.total)
-                                    Text(setSubtitle(set.id, progress) ?: progress)
+                                    val count = countBySet.getValue(set.id)
+                                    val total = set.cardCount?.total
+                                    val progress = progressText(count, total)
+                                    ProgressSupport(setSubtitle(set.id, progress) ?: progress, count, total)
                                 },
                                 leadingContent = { SetLogo(set) },
                                 modifier = Modifier.clickable { onOpenSet(set) },

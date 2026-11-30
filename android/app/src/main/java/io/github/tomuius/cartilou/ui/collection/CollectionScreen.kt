@@ -127,7 +127,8 @@ fun CollectionScreen(onSignIn: () -> Unit, onOpenBlock: (Block) -> Unit) {
 }
 
 /**
- * La liste des séries possédées, avec un résumé de la collection en haut.
+ * La liste des séries possédées, avec un résumé de la collection en haut et,
+ * pour chaque série, son avancement (« 37 / 1 254 cartes » et une barre).
  *
  * Chaque carte est rangée d'après son extension (colonne « extension_id ») et
  * le classement de Cartilou, et non plus d'après la série TCGdex enregistrée à
@@ -180,7 +181,11 @@ private fun OwnedSeriesList(onOpenBlock: (Block) -> Unit, modifier: Modifier) {
             items(ownedBlocks, key = { it.id }) { block ->
                 ListItem(
                     headlineContent = { Text(block.name) },
-                    supportingContent = { Text(cardsText(countByBlock.getValue(block.id))) },
+                    supportingContent = {
+                        val count = countByBlock.getValue(block.id)
+                        val total = blockTotal(block)
+                        ProgressSupport(progressText(count, total), count, total)
+                    },
                     leadingContent = { BlockLogo(block) },
                     modifier = Modifier.clickable { onOpenBlock(block) },
                 )
