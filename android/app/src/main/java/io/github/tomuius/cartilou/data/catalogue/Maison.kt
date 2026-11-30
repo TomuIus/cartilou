@@ -165,6 +165,14 @@ object Maison {
     /** L'adresse publique d'une image, d'après son chemin (« cl-calendrier2024/3.webp »). */
     private fun imageUrl(path: String): String = storagePrefix + path
 
+    /**
+     * L'adresse du logo d'une extension, TCGdex ou maison, déposé dans le
+     * dossier « logos » de l'espace de stockage : « logos/<identifiant>.png »
+     * (décision du 30/11/2026). Le fichier peut ne pas exister : l'image
+     * suivante est alors essayée (voir SetLogo).
+     */
+    fun logoUrl(setId: String): String = imageUrl("logos/$setId.png")
+
     private suspend fun extensionRow(setId: String): ExtensionMaisonRow =
         Supabase.client.from("extensions_maison_resume").select(extensionColumns) {
             filter { eq("id", setId) }

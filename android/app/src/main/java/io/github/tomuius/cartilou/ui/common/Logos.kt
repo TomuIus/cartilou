@@ -18,6 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.tomuius.cartilou.data.catalogue.Block
+import io.github.tomuius.cartilou.data.catalogue.LOGO_ALIASES
+import io.github.tomuius.cartilou.data.catalogue.LOGO_OVERRIDES
+import io.github.tomuius.cartilou.data.catalogue.Maison
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
 import io.github.tomuius.cartilou.data.tcgdex.assetUrls
 
@@ -53,13 +56,20 @@ fun BlockLogo(block: Block) {
 }
 
 /**
- * Le logo de l'extension ; s'il ne se charge pas (ni en français, ni en
- * anglais), son symbole ; sinon les initiales de son nom.
+ * Le logo de l'extension, dans cet ordre (décision du 30/11/2026) : celui de
+ * TCGdex (en français, sinon en anglais) ou de la colonne « logo » d'une
+ * extension maison ; sinon le fichier « logos/<identifiant>.png » du stockage
+ * Supabase ; sinon le logo d'une autre extension (LOGO_ALIASES) ; sinon son
+ * symbole ; sinon les initiales de son nom. Pour les extensions de
+ * LOGO_OVERRIDES, le fichier Supabase passe avant le logo de TCGdex.
  */
 @Composable
 fun SetLogo(set: CardSetBrief) {
+    val ownLogo = assetUrls(set.logo)
+    val storedLogo = Maison.logoUrl(set.id)
+    val first = if (set.id in LOGO_OVERRIDES) listOf(storedLogo) + ownLogo else ownLogo + storedLogo
     FallbackImage(
-        urls = assetUrls(set.logo) + assetUrls(set.symbol),
+        urls = first + assetUrls(LOGO_ALIASES[set.id]) + assetUrls(set.symbol),
         contentDescription = null,
         modifier = Modifier.size(width = 72.dp, height = 40.dp),
         onAllFailed = { InitialsBadge(initials(set.name)) },

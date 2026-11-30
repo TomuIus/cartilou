@@ -38,6 +38,39 @@ val HIDDEN_SERIES = setOf("tcgp")
 val HIDDEN_SETS = setOf("jumbo")
 
 /**
+ * Extensions TCGdex sans logo qui reprennent le logo d'une autre extension
+ * (décision du 30/11/2026) : les sous-collections, celui de leur extension
+ * « parente » ; le Set de Base, son logo anglais. Adresses de TCGdex sans
+ * extension de fichier (voir assetUrls), vérifiées le 30/11/2026. Un logo
+ * déposé dans le stockage Supabase passe avant (voir SetLogo).
+ */
+/**
+ * Extensions TCGdex dont le logo déposé dans le stockage Supabase
+ * (« logos/<identifiant>.png ») passe avant celui de TCGdex (décision du
+ * 30/11/2026). « swsh3 » : le logo TCGdex de Ténèbres Embrasées est sur fond
+ * blanc opaque (seul dans ce cas, vérifié le 30/11/2026), remplacé par la
+ * version transparente de Poképédia.
+ */
+val LOGO_OVERRIDES = setOf("swsh3")
+
+val LOGO_ALIASES: Map<String, String> = mapOf(
+    "base1" to "https://assets.tcgdex.net/en/base/base1/logo", // Set de Base (logo anglais)
+    "exu" to "https://assets.tcgdex.net/fr/ex/ex10/logo", // Collection Zarbi → EX Forces Cachées
+    "rc" to "https://assets.tcgdex.net/en/bw/bw11/logo", // Radiant Collection → Legendary Treasures
+    "xya" to "https://assets.tcgdex.net/fr/xy/xy1/logo", // cartes alternatives « A » → XY
+    "sma" to "https://assets.tcgdex.net/fr/sm/sm115/logo", // Coffre Étincelant → Destinées Occultes
+    "swsh4.5sv" to "https://assets.tcgdex.net/fr/swsh/swsh4.5/logo", // Coffre Étincelant → Destinées Radieuses
+    "cel25cc" to "https://assets.tcgdex.net/fr/swsh/cel25/logo", // Collection Classique → Célébrations
+    "swsh9tg" to "https://assets.tcgdex.net/fr/swsh/swsh9/logo", // Galerie de Dresseurs → Stars Étincelantes
+    "swsh10tg" to "https://assets.tcgdex.net/fr/swsh/swsh10/logo", // Galerie de Dresseurs → Astres Radieux
+    "swsh11tg" to "https://assets.tcgdex.net/fr/swsh/swsh11/logo", // Galerie de Dresseurs → Origine Perdue
+    "swsh12tg" to "https://assets.tcgdex.net/fr/swsh/swsh12/logo", // Galerie de Dresseurs → Tempête Argentée
+    "swsh12.5gg" to "https://assets.tcgdex.net/fr/swsh/swsh12.5/logo", // Galerie Galaroise → Zénith Suprême
+    "sve" to "https://assets.tcgdex.net/fr/sv/sv01/logo", // Énergies → Écarlate et Violet
+    "mee" to "https://assets.tcgdex.net/fr/me/me01/logo", // Énergies → Méga-Évolution
+)
+
+/**
  * Un bloc du bas de la liste.
  * [id] : identifiant propre à Cartilou (ne doit pas être celui d'une série TCGdex).
  * [series] : séries TCGdex (en français) reprises entières, de la plus ancienne à la plus récente.
@@ -52,23 +85,36 @@ class BottomBlock(
     val badge: String? = null,
 )
 
-/** Les blocs du bas, sous EX, dans l'ordre d'affichage. */
+/**
+ * Les blocs du bas, sous EX, dans l'ordre d'affichage.
+ *
+ * Logos (décisions du 30/11/2026) : aucun chez TCGdex pour ces blocs ; logo
+ * officiel quand il en existe un (Wizards, Ligue Pokémon, World Championship ;
+ * marques de leurs propriétaires, à vérifier avant une éventuelle
+ * publication), sinon un lettrage fait pour
+ * Cartilou (res/drawable-nodpi/logo_bloc_*.png : police Archivo Black, licence
+ * SIL Open Font License 1.1, lettres inclinées, dégradé et double contour
+ * sombre et blanc pour les fonds clair et sombre).
+ */
 val BOTTOM_BLOCKS = listOf(
     // Séries TCGdex « Base » (renommée), « Neo » et « e-cards ». Logo de Wizards
     // of the Coast fourni par l'utilisateur (illustrations/logo_wizards.png).
     BottomBlock("wizards", "Wizards", series = listOf("base", "neo", "ecard"), logo = R.drawable.logo_wizards),
-    BottomBlock("promo", "Promo"),
-    BottomBlock("ligue", "Ligue Pokémon", series = listOf("pop")),
+    BottomBlock("promo", "Promo", logo = R.drawable.logo_bloc_promo),
+    // Logo officiel « Pokémon League » (Bulbagarden Archives, « League logo » ;
+    // original dans illustrations/logo_ligue.png).
+    BottomBlock("ligue", "Ligue Pokémon", series = listOf("pop"), logo = R.drawable.logo_bloc_ligue),
     // Série TCGdex « Autre », qui ne contient que les Cartes Jumbo, vides et
     // masquées (HIDDEN_SETS) : les Jumbo viennent du catalogue maison (cl-jumbo).
-    BottomBlock("jumbo", "Jumbo", series = listOf("misc")),
-    BottomBlock("kits", "Kit du dresseur", series = listOf("tk")),
-    // Vide chez TCGdex : à remplir nous-mêmes (décision du 29/11/2026).
-    BottomBlock("worlds", "World Championship"),
-    // Les initiales donneraient « MS » (« McDonald » + « s »).
-    BottomBlock("mcdo", "McDonald's", series = listOf("mc"), badge = "McDo"),
-    // Vide chez TCGdex : calendriers de l'Avent, Premier Défi, Topps… à remplir nous-mêmes.
-    BottomBlock("divers", "Divers"),
+    BottomBlock("jumbo", "Jumbo", series = listOf("misc"), logo = R.drawable.logo_bloc_jumbo),
+    BottomBlock("kits", "Kit du dresseur", series = listOf("tk"), logo = R.drawable.logo_bloc_kits),
+    // Rempli par le catalogue maison (cl-wc2004 à cl-wc2025). Logo officiel
+    // « Pokémon World Championships » (Bulbagarden Archives ; original dans
+    // illustrations/logo_worlds.png).
+    BottomBlock("worlds", "World Championship", logo = R.drawable.logo_bloc_worlds),
+    BottomBlock("mcdo", "McDonald's", series = listOf("mc"), logo = R.drawable.logo_bloc_mcdo),
+    // Rempli par le catalogue maison : calendriers, Premier Défi, Topps, Lamincards…
+    BottomBlock("divers", "Divers", logo = R.drawable.logo_bloc_divers),
 )
 
 /**
