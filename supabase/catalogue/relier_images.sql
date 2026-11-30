@@ -14,6 +14,13 @@
 -- l'inscrit dans la colonne « image ». Une carte sans image correspondante
 -- n'est pas modifiée. S'il y a deux images pour une même carte (1.jpg et
 -- 1.png), la première par ordre alphabétique est retenue.
+--
+-- Le chemin inscrit se termine par un numéro de version, la date de dernière
+-- modification du fichier (« cl-calendrier2024/1.png?v=1796067415 ») :
+-- quand une image est remplacée par un fichier du même nom, relancer ce
+-- fichier change son adresse, et le téléphone comme le cache de Supabase
+-- vont chercher la nouvelle au lieu de resservir l'ancienne (décision du
+-- 01/12/2026). Supabase ignore ce « ?v=… » et renvoie le fichier.
 -- Il affiche ensuite, pour chaque extension, le nombre de cartes qui ont
 -- une image.
 --
@@ -26,7 +33,9 @@ set image = trouvee.chemin
 from (
   select distinct on (carte.id)
     carte.id as carte_id,
-    fichier.name as chemin
+    -- Version : date de dernière modification du fichier, en secondes.
+    fichier.name || '?v=' ||
+      floor(extract(epoch from coalesce(fichier.updated_at, fichier.created_at)))::bigint as chemin
   from cartilou.cartes_maison as carte
   join storage.objects as fichier
     on fichier.bucket_id = 'catalogue-maison'

@@ -18,7 +18,16 @@ Divers, Mon Premier Combat, Jumbo…), à ajouter dans Supabase.
    (« cl-calendrier2024 »), et dedans un fichier par carte, à son numéro
    (« 1.jpg », « 2.png »… ; jpg, jpeg, png ou webp). Puis exécuter
    `relier_images.sql` (à relancer après chaque dépôt), qui inscrit chaque
-   image dans sa carte et affiche le nombre de cartes avec image.
+   image dans sa carte et affiche le nombre de cartes avec image. Pour
+   remplacer une image, déposer le nouveau fichier sous le même nom puis
+   relancer `relier_images.sql` : l'adresse de l'image change (numéro de
+   version « ?v=… »), donc le téléphone et le cache de Supabase prennent la
+   nouvelle.
+4. Logos des extensions : un fichier « logos/<identifiant de l'extension>.png »
+   dans le même espace de stockage (lu directement par l'appli, sans fichier
+   SQL). Un logo remplacé peut rester affiché à l'ancienne tant que le cache
+   de l'appli n'est pas vidé (paramètres Android de l'appli) et jusqu'à une
+   heure dans le cache de Supabase.
 
 Les images ne sont jamais ajoutées à ce dépôt public. L'espace de stockage
 « catalogue-maison » est public : chaque image peut être lue par son adresse.
