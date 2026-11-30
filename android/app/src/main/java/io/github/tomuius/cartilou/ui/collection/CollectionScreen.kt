@@ -195,8 +195,8 @@ private fun OwnedSeriesList(onOpenBlock: (Block) -> Unit, modifier: Modifier) {
     }
 }
 
-/** Par exemple « 37 cartes différentes · 52 exemplaires ». */
-private fun collectionSummary(owned: List<OwnedCard>): String {
+/** Par exemple « 37 cartes différentes · 52 exemplaires » (aussi dans l'onglet Compte). */
+internal fun collectionSummary(owned: List<OwnedCard>): String {
     val cards = owned.distinctBy { it.cardId }.size
     val copies = owned.sumOf { it.quantity }
     val cardsPart = if (cards == 1) "1 carte différente" else "$cards cartes différentes"

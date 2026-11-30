@@ -285,6 +285,25 @@ object OwnedCards {
         }
     }
 
+    // --- Vider la collection ---
+
+    /**
+     * Supprime toutes les cartes de la collection dans Supabase (onglet Compte,
+     * décision du 30/11/2026), après la fin des enregistrements en cours ; la
+     * collection en mémoire devient vide. Définitif : aucune copie n'est gardée.
+     * Seule la table de Cartilou est touchée (rien dans Canapilou).
+     */
+    suspend fun clearCollection() {
+        writeLock.withLock {
+            withFrenchErrors {
+                val userId = requireUserId()
+                table.delete { filter { eq("utilisateur_id", userId) } }
+            }
+            confirmed.clear()
+            _collection.value = emptyList()
+        }
+    }
+
     // --- Outils internes ---
 
     /**

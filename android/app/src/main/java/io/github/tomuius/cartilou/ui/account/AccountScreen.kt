@@ -1,5 +1,6 @@
 package io.github.tomuius.cartilou.ui.account
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +13,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,13 +44,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tomuius.cartilou.data.supabase.Account
 import io.github.tomuius.cartilou.data.supabase.AccountState
 import io.github.tomuius.cartilou.data.supabase.DisplayableException
+import io.github.tomuius.cartilou.data.supabase.OwnedCards
+import io.github.tomuius.cartilou.ui.collection.collectionSummary
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.TilouImage
 import kotlinx.coroutines.launch
 
 /**
- * Le ViewModel de l'onglet Compte : lance la connexion et la déconnexion, et
- * garde ce qu'il faut afficher pendant ce temps (attente, message d'erreur).
+ * Le ViewModel de l'onglet Compte : lance la connexion, la déconnexion et le
+ * vidage de la collection, et garde ce qu'il faut afficher pendant ce temps
+ * (attente, message d'erreur ou d'information, fenêtre de confirmation).
  *
  * « mutableStateOf » : une valeur que Compose observe ; l'écran se redessine
  * dès qu'elle change.
@@ -60,15 +68,56 @@ class AccountViewModel : ViewModel() {
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** Message d'information à afficher (collection vidée, déjà vide), ou null. */
+    var info by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * Ce que contient la collection à vider (« 37 cartes différentes ·
+     * 52 exemplaires »), pour la fenêtre de confirmation ; null : fenêtre fermée.
+     */
+    var clearSummary by mutableStateOf<String?>(null)
+        private set
+
     fun signIn(email: String, password: String) = launchAction { Account.signIn(email.trim(), password) }
 
     fun signOut() = launchAction { Account.signOut() }
+
+    /**
+     * « Vider ma collection » : lit la collection si ce n'est pas déjà fait
+     * (onglet Ma collection pas encore ouvert), puis ouvre la fenêtre de
+     * confirmation avec son contenu (décision du 30/11/2026 : une confirmation
+     * simple).
+     */
+    fun askClearCollection() = launchAction {
+        if (OwnedCards.collection.value == null) OwnedCards.loadCollection()
+        val owned = OwnedCards.collection.value.orEmpty()
+        if (owned.isEmpty()) {
+            info = "Votre collection est déjà vide."
+        } else {
+            clearSummary = collectionSummary(owned)
+        }
+    }
+
+    fun cancelClearCollection() {
+        clearSummary = null
+    }
+
+    /** Confirmation reçue : supprime toute la collection dans Supabase. */
+    fun confirmClearCollection() {
+        clearSummary = null
+        launchAction {
+            OwnedCards.clearCollection()
+            info = "Votre collection a été vidée."
+        }
+    }
 
     /** Lance [action] en tâche de fond, avec l'indicateur d'attente et la gestion d'erreur. */
     private fun launchAction(action: suspend () -> Unit) {
         if (busy) return
         busy = true
         error = null
+        info = null
         viewModelScope.launch {
             try {
                 action()
@@ -114,11 +163,21 @@ fun AccountScreen() {
                         displayName = current.displayName,
                         busy = viewModel.busy,
                         error = viewModel.error,
+                        info = viewModel.info,
                         onSignOut = viewModel::signOut,
+                        onClearCollection = viewModel::askClearCollection,
                     )
                 }
             }
         }
+    }
+
+    viewModel.clearSummary?.let { summary ->
+        ClearCollectionDialog(
+            summary = summary,
+            onConfirm = viewModel::confirmClearCollection,
+            onDismiss = viewModel::cancelClearCollection,
+        )
     }
 }
 
@@ -187,9 +246,20 @@ private fun SignInForm(busy: Boolean, error: String?, onSignIn: (String, String)
     }
 }
 
-/** Le compte connecté : nom affiché et bouton de déconnexion. */
+/**
+ * Le compte connecté : nom affiché, bouton de déconnexion, et en dessous la
+ * partie « Ma collection » avec le bouton pour la vider (en attendant un
+ * onglet Paramètres).
+ */
 @Composable
-private fun SignedInPanel(displayName: String, busy: Boolean, error: String?, onSignOut: () -> Unit) {
+private fun SignedInPanel(
+    displayName: String,
+    busy: Boolean,
+    error: String?,
+    info: String?,
+    onSignOut: () -> Unit,
+    onClearCollection: () -> Unit,
+) {
     Text("Connecté", style = MaterialTheme.typography.headlineSmall)
     Text(displayName, style = MaterialTheme.typography.titleMedium)
     Text(
@@ -199,7 +269,51 @@ private fun SignedInPanel(displayName: String, busy: Boolean, error: String?, on
     if (error != null) {
         Text(error, color = MaterialTheme.colorScheme.error)
     }
+    if (info != null) {
+        Text(info, color = MaterialTheme.colorScheme.primary)
+    }
     OutlinedButton(onClick = onSignOut, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
         Text("Se déconnecter")
     }
+
+    HorizontalDivider()
+    Text("Ma collection", style = MaterialTheme.typography.titleMedium)
+    Text(
+        text = "Supprime toutes vos cartes de Cartilou. Canapilou n'est pas concerné.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    // Bouton en rouge (couleur « erreur » du thème) : action destructrice.
+    OutlinedButton(
+        onClick = onClearCollection,
+        enabled = !busy,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text("Vider ma collection")
+    }
+}
+
+/** La fenêtre de confirmation avant de vider la collection. */
+@Composable
+private fun ClearCollectionDialog(summary: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Vider votre collection ?") },
+        text = {
+            Text(
+                "Toutes vos cartes seront supprimées définitivement ($summary). " +
+                    "Cette action ne peut pas être annulée.",
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text("Vider") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Annuler") }
+        },
+    )
 }
