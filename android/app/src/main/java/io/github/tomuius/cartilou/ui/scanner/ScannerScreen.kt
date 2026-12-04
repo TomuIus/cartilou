@@ -188,6 +188,7 @@ fun ScannerScreen(onReview: () -> Unit) {
 
     if (showSetPicker) {
         SetPickerDialog(
+            selectedSetId = viewModel.selectedSet?.id,
             onPick = { set ->
                 viewModel.selectSet(set)
                 showSetPicker = false

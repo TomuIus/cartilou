@@ -1,5 +1,6 @@
 package io.github.tomuius.cartilou.ui.scanner
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,12 +29,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +83,13 @@ class ScannedCardsViewModel : ViewModel() {
 
     /** Vrai si l'ajout a échoué faute de connexion au compte. */
     var needsSignIn by mutableStateOf(false)
+        private set
+
+    /**
+     * Vrai quand toutes les cartes ont été ajoutées à la collection : l'écran
+     * revient alors au scan (décision du 04/12/2026).
+     */
+    var finished by mutableStateOf(false)
         private set
 
     /**
@@ -154,6 +164,7 @@ class ScannedCardsViewModel : ViewModel() {
             if (!failed) {
                 message = if (added == 1) "1 exemplaire ajouté à votre collection."
                 else "$added exemplaires ajoutés à votre collection."
+                finished = true
             }
             validating = false
         }
@@ -167,6 +178,19 @@ fun ScannedCardsScreen(onBack: () -> Unit, onSignIn: () -> Unit) {
     val items by ScanBasket.items.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
     val copies = items.sumOf { it.quantity }
+
+    // Toutes les cartes ajoutées à la collection : retour automatique au scan
+    // (décision du 04/12/2026). Le message « N exemplaires ajoutés… » est
+    // montré dans un Toast (petite bulle d'Android, quelques secondes), qui
+    // reste visible après le changement d'écran (choix de Claude). En cas
+    // d'échec, on reste ici avec le message et les cartes non ajoutées.
+    val context = LocalContext.current
+    LaunchedEffect(viewModel.finished) {
+        if (viewModel.finished) {
+            viewModel.message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+            onBack()
+        }
+    }
 
     Scaffold(topBar = { CartilouTopBar("Cartes scannées", onBack = onBack) }) { innerPadding ->
         Column(

@@ -12,7 +12,9 @@ Divers, Mon Premier Combat, Jumbo…), à ajouter dans Supabase.
    (catalogue maison et images lisibles sans connexion).
 2. Exécuter les fichiers de ce dossier dans l'éditeur SQL de Supabase, dans
    l'ordre de leur nom (date et heure). Chaque fichier ajoute une extension
-   (ou plusieurs, pour les World Championships) et ses cartes.
+   (ou plusieurs, pour les World Championships) et ses cartes ; les fichiers
+   « correction_… » modifient des cartes déjà ajoutées (à exécuter après le
+   fichier qu'ils corrigent).
 3. Déposer les images dans l'espace de stockage « catalogue-maison »
    (tableau de bord > Storage) : un dossier par extension, à son identifiant
    (« cl-calendrier2024 »), et dedans un fichier par carte, à son numéro
