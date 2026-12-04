@@ -1,5 +1,6 @@
 package io.github.tomuius.cartilou.ui.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,8 +11,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +81,42 @@ fun SetLogo(set: CardSetBrief) {
         modifier = Modifier.size(width = 72.dp, height = 40.dp),
         onAllFailed = { InitialsBadge(initials(set.name)) },
     )
+}
+
+/** Taille de la pastille du symbole (choix de Claude, à revoir après des tests). */
+private val SYMBOL_SIZE = 32.dp
+
+/**
+ * Le symbole d'une extension, celui imprimé en bas à droite des cartes
+ * (demande de l'utilisateur, 04/12/2026), pour reconnaître l'extension d'une
+ * carte qu'on a en main. Il est posé sur une petite pastille blanche, comme
+ * sur la carte : beaucoup de symboles sont noirs et disparaîtraient sur le
+ * fond du thème sombre (choix de Claude, non vérifié sur tous les symboles).
+ * Rien n'est affiché si l'extension n'a pas de symbole (extensions maison,
+ * quelques extensions de TCGdex) ou s'il ne se charge pas.
+ */
+@Composable
+fun SetSymbol(set: CardSetBrief) {
+    val urls = assetUrls(set.symbol)
+    if (urls.isEmpty()) return
+    // Vrai si aucune adresse ne s'est chargée : la pastille disparaît alors.
+    var failed by remember(urls) { mutableStateOf(false) }
+    if (failed) return
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.size(SYMBOL_SIZE),
+    ) {
+        FallbackImage(
+            urls = urls,
+            contentDescription = null, // décoratif : le nom de l'extension est écrit à côté
+            modifier = Modifier
+                .padding(4.dp)
+                .fillMaxSize(),
+            onAllFailed = { LaunchedEffect(Unit) { failed = true } },
+        )
+    }
 }
 
 /** La pastille aux initiales, de la taille d'un logo, sur le fond teinté des pastilles. */

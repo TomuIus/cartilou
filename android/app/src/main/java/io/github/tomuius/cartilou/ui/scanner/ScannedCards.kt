@@ -326,7 +326,15 @@ internal fun ScannedCardRow(item: BasketItem, setName: String?, imageWidth: Dp) 
     }
 }
 
-/** La version d'une carte scannée, en couleur d'accent ; un appui ouvre la liste des versions. */
+/**
+ * La version d'une carte scannée, en couleur d'accent ; un appui ouvre la liste
+ * des versions. Depuis le 04/12/2026, la carte est rangée au scan dans sa
+ * vraie version, même en « Proposée » (voir ScannerViewModel.putInBasket) : le
+ * menu ne propose donc que les vraies versions. « Proposée » ne s'affiche plus
+ * que pour une carte dont la fiche n'a pas pu être lue au scan (sans réseau),
+ * ou scannée avant ce changement ; sa version est alors calculée à l'ajout à
+ * la collection.
+ */
 @Composable
 private fun VersionMenu(item: BasketItem) {
     var open by remember { mutableStateOf(false) }
@@ -340,7 +348,7 @@ private fun VersionMenu(item: BasketItem) {
                 .padding(vertical = 4.dp),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            QuickVersion.entries.forEach { option ->
+            QuickVersion.entries.filter { it.version != null }.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option.label) },
                     onClick = {

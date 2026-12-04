@@ -33,6 +33,7 @@ import io.github.tomuius.cartilou.ui.common.BlocksViewModel
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.SetLogo
+import io.github.tomuius.cartilou.ui.common.SetSymbol
 import io.github.tomuius.cartilou.ui.common.setSubtitle
 import java.text.Normalizer
 
@@ -159,7 +160,11 @@ private fun BlockRow(block: Block, open: Boolean, onToggle: () -> Unit) {
     HorizontalDivider()
 }
 
-/** Les extensions d'un bloc, décalées vers la droite sous lui ; un appui choisit l'extension. */
+/**
+ * Les extensions d'un bloc, décalées vers la droite sous lui ; un appui choisit
+ * l'extension. À droite, le symbole imprimé en bas à droite des cartes
+ * (demande de l'utilisateur, 04/12/2026).
+ */
 private fun LazyListScope.setRows(block: Block, onPick: (CardSetBrief?) -> Unit) {
     items(block.sets, key = { "set-${block.id}-${it.id}" }) { set ->
         val subtitle = setSubtitle(set.id, set.cardCount?.official?.let { "$it cartes" })
@@ -167,6 +172,7 @@ private fun LazyListScope.setRows(block: Block, onPick: (CardSetBrief?) -> Unit)
             headlineContent = { Text(set.name) },
             supportingContent = subtitle?.let { text -> @Composable { Text(text) } },
             leadingContent = { SetLogo(set) },
+            trailingContent = { SetSymbol(set) },
             modifier = Modifier
                 .clickable { onPick(set) }
                 .padding(start = 24.dp),

@@ -23,6 +23,8 @@ import io.github.tomuius.cartilou.data.scan.MatchResult
 import io.github.tomuius.cartilou.data.scan.Placement
 import io.github.tomuius.cartilou.data.scan.ReferenceHashes
 import io.github.tomuius.cartilou.data.scan.ScanBasket
+import io.github.tomuius.cartilou.data.supabase.CardVersion
+import io.github.tomuius.cartilou.data.supabase.proposedVersion
 import io.github.tomuius.cartilou.data.tcgdex.CardBrief
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
 import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
@@ -437,11 +439,44 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
         testTextFrozen = !testTextFrozen
     }
 
+    /**
+     * Ajoute une carte reconnue aux cartes scannées, dans la version choisie
+     * au-dessus de la liste. Avec « Proposée », on y range directement la
+     * version que Cartilou ajoutera (décision du 04/12/2026, option A) : la
+     * première version connue de TCGdex (normale, sinon reverse, holo, 1re
+     * édition), lue sur la fiche de la carte (cache, sinon réseau ; d'où un
+     * léger délai avant le bip la première fois). Sans fiche (pas de réseau),
+     * la carte reste « Proposée » et sa version est calculée à l'ajout à la
+     * collection, comme avant.
+     */
     private fun putInBasket(card: CardBrief) {
-        ScanBasket.add(card, selected.version)
+        val chosen = selected.version
+        if (chosen != null) {
+            addToBasket(card, chosen)
+            return
+        }
+        viewModelScope.launch {
+            val version = try {
+                // L'extension se déduit de l'identifiant (« base1-10 » → « base1 »),
+                // comme dans ScannedCards.kt ; la fiche est lue dans sa langue.
+                val fiche = Catalogue.card(card.id, card.id.removeSuffix("-${card.localId}"))
+                proposedVersion(fiche.variants)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Cartilou", "Version proposée inconnue pour ${card.id} : $e")
+                null
+            }
+            addToBasket(card, version)
+        }
+    }
+
+    private fun addToBasket(card: CardBrief, version: CardVersion?) {
+        ScanBasket.add(card, version)
         addedCount++ // l'écran fait vibrer le téléphone
         beep()
-        status = "Ajoutée aux cartes scannées : ${card.name} (n° ${card.localId})"
+        val versionText = version?.let { " — ${QuickVersion.entries.first { q -> q.version == it }.label}" }.orEmpty()
+        status = "Ajoutée aux cartes scannées : ${card.name} (n° ${card.localId})$versionText"
     }
 
     /** Choix fait parmi plusieurs cartes. */
