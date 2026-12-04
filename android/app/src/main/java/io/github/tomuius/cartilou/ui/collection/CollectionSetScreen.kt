@@ -40,7 +40,10 @@ import io.github.tomuius.cartilou.ui.common.QuickEntryState
 import io.github.tomuius.cartilou.ui.common.QuickEntryViewModel
 import io.github.tomuius.cartilou.ui.common.ownedCopies
 
-/** Le filtre de la grille. « Toutes » par défaut : la vue classeur. */
+/**
+ * Le filtre de la grille. « Possédées » par défaut (décision du 01/12/2026,
+ * après des tests ; auparavant « Toutes », la vue classeur).
+ */
 enum class CardFilter(val label: String) {
     All("Toutes"),
     Owned("Possédées"),
@@ -73,8 +76,9 @@ fun CollectionSetScreen(
     val viewModel = viewModel { OwnedSetViewModel(setId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val owned = OwnedCards.collection.collectAsStateWithLifecycle().value
-    // rememberSaveable : le filtre choisi survit à une rotation de l'écran.
-    var filter by rememberSaveable { mutableStateOf(CardFilter.All) }
+    // « Possédées » à l'ouverture de chaque extension. rememberSaveable : le
+    // filtre choisi survit à une rotation de l'écran.
+    var filter by rememberSaveable { mutableStateOf(CardFilter.Owned) }
 
     Scaffold(topBar = { CartilouTopBar(setName, onBack = onBack) }) { innerPadding ->
         val modifier = Modifier.padding(innerPadding)

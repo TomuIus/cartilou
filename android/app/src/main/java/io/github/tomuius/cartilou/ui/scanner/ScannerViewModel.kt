@@ -1,12 +1,16 @@
 package io.github.tomuius.cartilou.ui.scanner
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.tomuius.cartilou.data.catalogue.Catalogue
@@ -88,6 +92,22 @@ private class Ranked(val card: CardBrief, val distance: Int?, val variant: Place
 private const val DEFAULT_STATUS = "Placez une carte dans le cadre."
 
 /**
+ * Le bip d'une carte ajoutée aux cartes scannées (décision du 01/12/2026) :
+ * un son intégré à Android (ToneGenerator), sans fichier à ajouter.
+ * TONE_PROP_BEEP : « bip général » de 35 ms, d'après la documentation
+ * Android ; autre choix possible, TONE_PROP_ACK (deux bips d'acquittement).
+ * Joué sur le volume « médias » (STREAM_MUSIC) : les boutons de volume du
+ * téléphone le règlent pendant le scan ; à zéro, on n'entend rien.
+ * BEEP_VOLUME : de 0 à 100, relatif à ce volume. À revoir après des tests.
+ */
+private const val BEEP_TONE = ToneGenerator.TONE_PROP_BEEP
+private const val BEEP_VOLUME = 80
+
+/** Le réglage du bip, gardé sur le téléphone (fichier de réglages privé de l'appli). */
+private const val SETTINGS_FILE = "cartilou_reglages"
+private const val SETTING_SCAN_SOUND = "scan_bip"
+
+/**
  * Le ViewModel de l'onglet Scanner.
  *
  * Chaque image de la caméra donne les lignes lues dans le cadre et
@@ -141,6 +161,43 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
     /** Augmente à chaque carte ajoutée aux cartes scannées : l'écran fait alors vibrer le téléphone. */
     var addedCount by mutableIntStateOf(0)
         private set
+
+    private val settings = appContext.getSharedPreferences(SETTINGS_FILE, Context.MODE_PRIVATE)
+
+    /**
+     * Vrai si le bip est actif (bouton haut-parleur de la barre du haut).
+     * Actif par défaut ; le réglage est gardé sur le téléphone, même après la
+     * fermeture de l'appli.
+     */
+    var soundOn by mutableStateOf(settings.getBoolean(SETTING_SCAN_SOUND, true))
+        private set
+
+    fun toggleSound() {
+        soundOn = !soundOn
+        // edit { } (core-ktx) : enregistre en arrière-plan, comme apply().
+        settings.edit { putBoolean(SETTING_SCAN_SOUND, soundOn) }
+    }
+
+    /** Le générateur du bip, créé au premier bip ; libéré quand l'onglet est fermé ([onCleared]). */
+    private var toneGenerator: ToneGenerator? = null
+
+    /** Joue le bip, si le son est actif. Sans son disponible sur le téléphone, rien (et une ligne dans Logcat). */
+    private fun beep() {
+        if (!soundOn) return
+        val tone = toneGenerator
+            ?: runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, BEEP_VOLUME) }
+                .onFailure { Log.w("Cartilou", "Bip du scan impossible : $it") }
+                .getOrNull()
+                ?.also { toneGenerator = it }
+            ?: return
+        tone.startTone(BEEP_TONE)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        toneGenerator?.release()
+        toneGenerator = null
+    }
 
     /**
      * Vrai si l'encadré de test est affiché (décision du 28/11/2026, option A :
@@ -382,7 +439,8 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
 
     private fun putInBasket(card: CardBrief) {
         ScanBasket.add(card, selected.version)
-        addedCount++
+        addedCount++ // l'écran fait vibrer le téléphone
+        beep()
         status = "Ajoutée aux cartes scannées : ${card.name} (n° ${card.localId})"
     }
 

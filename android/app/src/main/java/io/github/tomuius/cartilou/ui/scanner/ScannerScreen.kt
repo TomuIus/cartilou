@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -92,6 +93,8 @@ import io.github.tomuius.cartilou.ui.common.QuickVersion
 // milieu, puis l'extension et les cartes scannées (avec, si l'on active
 // « Tests », le texte lu au-dessus). « Vérifier et ajouter » ouvre les cartes
 // scannées en grand (ScannedCards.kt), d'où l'on ajoute tout à la collection.
+// Chaque carte ajoutée aux cartes scannées : un bip et une vibration
+// (décision du 01/12/2026), la liste remontant jusqu'à elle.
 
 /**
  * Outils de test (décisions du 27 et du 28/11/2026) : l'interrupteur « Tests »
@@ -110,10 +113,16 @@ fun ScannerScreen(onReview: () -> Unit) {
     val items by ScanBasket.items.collectAsStateWithLifecycle()
     var showSetPicker by rememberSaveable { mutableStateOf(false) }
 
-    // Petite vibration à chaque carte ajoutée aux cartes scannées.
+    // À chaque carte ajoutée aux cartes scannées : une vibration, en plus du bip
+    // joué par le ViewModel (décision du 01/12/2026). Type « confirmation »,
+    // prévu par Android pour une action réussie (auparavant « appui long »).
+    // Comme tout retour tactile, elle suit le réglage « retour tactile » du
+    // téléphone (documentation Android) : s'il est coupé, rien ne vibre.
+    // Avant Android 11, Android donne à la place le retour d'une touche
+    // virtuelle (documentation de HapticFeedbackConstantsCompat).
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(viewModel.addedCount) {
-        if (viewModel.addedCount > 0) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (viewModel.addedCount > 0) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
     }
 
     Scaffold(
@@ -121,6 +130,13 @@ fun ScannerScreen(onReview: () -> Unit) {
             CartilouTopBar(
                 title = "Scanner",
                 actions = {
+                    // Haut-parleur : coupe ou remet le bip (réglage gardé sur le téléphone).
+                    IconButton(onClick = viewModel::toggleSound) {
+                        Icon(
+                            painterResource(if (viewModel.soundOn) R.drawable.ic_son_actif else R.drawable.ic_son_coupe),
+                            contentDescription = if (viewModel.soundOn) "Couper le bip du scan" else "Remettre le bip du scan",
+                        )
+                    }
                     if (TEST_TOOLS) {
                         FilterChip(
                             selected = viewModel.showTests,
@@ -413,6 +429,21 @@ private fun copyToClipboard(context: Context, text: String) {
 @Composable
 private fun ScannedCardsSection(items: List<BasketItem>, onReview: () -> Unit, modifier: Modifier) {
     val copies = items.sumOf { it.quantity }
+
+    // La liste remonte d'elle-même jusqu'à la dernière carte scannée (décision
+    // du 01/12/2026). Une carte scannée, nouvelle ou rescannée, est placée en
+    // tête (ScanBasket.add) ; mais une liste garde sa position quand une ligne
+    // est ajoutée au-dessus de celles qu'elle montre, et la nouvelle carte
+    // restait cachée. On la fait donc défiler vers le haut chaque fois que la
+    // première ligne change (carte, version ou nombre).
+    // Revers : corriger à la main la première ligne fait aussi remonter la
+    // liste (cette ligne est alors en principe déjà visible).
+    val listState = rememberLazyListState()
+    val first = items.firstOrNull()
+    LaunchedEffect(first) {
+        if (first != null) listState.animateScrollToItem(0)
+    }
+
     Column(modifier) {
         HorizontalDivider()
         Row(
@@ -443,7 +474,7 @@ private fun ScannedCardsSection(items: List<BasketItem>, onReview: () -> Unit, m
                 )
             }
         } else {
-            LazyColumn(Modifier.weight(1f)) {
+            LazyColumn(Modifier.weight(1f), state = listState) {
                 items(items, key = { it.key }) { item ->
                     ScannedCardRow(item, setName = null, imageWidth = 44.dp)
                     HorizontalDivider()

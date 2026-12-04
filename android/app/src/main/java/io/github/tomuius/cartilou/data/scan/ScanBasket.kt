@@ -68,13 +68,21 @@ object ScanBasket {
         }
     }
 
-    /** Ajoute un exemplaire (ligne existante + 1, ou nouvelle ligne en haut). */
+    /**
+     * Ajoute un exemplaire : nouvelle ligne en haut, ou ligne existante + 1,
+     * remontée en haut (décision du 01/12/2026). La première ligne est donc
+     * toujours la dernière carte scannée ; l'écran du scan fait défiler la
+     * liste jusqu'à elle.
+     */
     fun add(card: CardBrief, version: CardVersion?) {
         val item = BasketItem(card.id, card.name, card.localId, card.image, version?.dbValue)
         change { list ->
             val existing = list.firstOrNull { it.key == item.key }
-            if (existing != null) list.map { if (it.key == item.key) it.copy(quantity = it.quantity + 1) else it }
-            else listOf(item) + list
+            if (existing != null) {
+                listOf(existing.copy(quantity = existing.quantity + 1)) + list.filterNot { it.key == item.key }
+            } else {
+                listOf(item) + list
+            }
         }
     }
 
