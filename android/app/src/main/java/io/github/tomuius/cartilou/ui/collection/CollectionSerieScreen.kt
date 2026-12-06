@@ -21,6 +21,7 @@ import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.LoadStateContent
 import io.github.tomuius.cartilou.ui.common.LoadViewModel
 import io.github.tomuius.cartilou.ui.common.SetLogo
+import io.github.tomuius.cartilou.ui.common.SetSymbol
 import io.github.tomuius.cartilou.ui.common.setSubtitle
 
 /** Les extensions d'une série (un bloc du classement), les plus récentes en haut, comme dans le Catalogue. */
@@ -67,6 +68,9 @@ fun CollectionSerieScreen(
                                     ProgressSupport(setSubtitle(set.id, progress) ?: progress, count, total)
                                 },
                                 leadingContent = { SetLogo(set) },
+                                // Symbole imprimé en bas à droite des cartes, comme dans le
+                                // choix du scan (demande de l'utilisateur, 06/12/2026).
+                                trailingContent = { SetSymbol(set) },
                                 modifier = Modifier.clickable { onOpenSet(set) },
                             )
                             HorizontalDivider()

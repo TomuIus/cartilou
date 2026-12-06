@@ -65,6 +65,9 @@ data class CardSet(
     val cards: List<CardBrief> = emptyList(),
 )
 
+/** L'extension en bref, sans ses cartes (par exemple pour afficher son symbole, voir ui/common/Logos.kt). */
+fun CardSet.brief(): CardSetBrief = CardSetBrief(id, name, logo, symbol, cardCount)
+
 /**
  * Les versions (impressions) qui existent pour une carte, d'après TCGdex.
  * « false » par défaut : une version non indiquée est considérée comme absente.
@@ -97,8 +100,10 @@ data class Card(
     val set: CardSetBrief,
     val variants: CardVariants? = null,
     /**
-     * Note libre : seulement pour les cartes du catalogue maison (absente chez
-     * TCGdex), par exemple le numéro imprimé d'une réédition (décision du 29/11/2026).
+     * Note libre, absente chez TCGdex : pour les cartes du catalogue maison,
+     * par exemple le numéro imprimé d'une réédition (décision du 29/11/2026) ;
+     * ajoutée aussi par Cartilou aux cartes lues en anglais dans une promo
+     * complétée en anglais (voir Catalogue.card, décision du 06/12/2026).
      */
     val note: String? = null,
 )

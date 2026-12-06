@@ -4,6 +4,8 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.tomuius.cartilou.data.catalogue.Catalogue
+import io.github.tomuius.cartilou.data.catalogue.displaySetOf
+import io.github.tomuius.cartilou.data.catalogue.realSetOf
 import io.github.tomuius.cartilou.data.tcgdex.Card
 import io.github.tomuius.cartilou.data.tcgdex.CardVariants
 import kotlinx.coroutines.CoroutineScope
@@ -92,6 +94,10 @@ internal data class OwnedCardRow(
 
 /**
  * Une version d'une carte possédée, telle que gardée en mémoire pour Ma collection.
+ * [setId] : l'extension sous laquelle Cartilou la range, c'est-à-dire la
+ * parente pour une carte de sous-collection (« sm115 » pour « sma-SV1 »,
+ * voir MERGED_SETS dans Classement.kt) ; Supabase garde l'extension TCGdex
+ * réelle (« sma »).
  * [serieId] : la série TCGdex enregistrée à l'ajout (« gym » pour une extension
  * lue en anglais). Depuis le 29/11/2026, Ma collection ne s'en sert plus pour
  * ranger les cartes : elle suit le classement de Cartilou, d'après [setId].
@@ -173,7 +179,7 @@ object OwnedCards {
                 }.decodeList<CollectionRow>()
                 page.mapNotNullTo(all) { row ->
                     CardVersion.fromDb(row.version)?.let { version ->
-                        OwnedCard(row.cardId, version, row.quantity, row.setId, row.serieId)
+                        OwnedCard(row.cardId, version, row.quantity, displaySetOf(row.setId), row.serieId)
                     }
                 }
                 if (page.size < PAGE_SIZE) break // dernier paquet
@@ -310,8 +316,11 @@ object OwnedCards {
      * Écrit dans Supabase le nombre d'exemplaires d'une version.
      * À 0, la ligne est supprimée (une ligne n'existe que si l'on possède la carte).
      * Sinon, « upsert » : ajoute la ligne si elle n'existe pas, la met à jour sinon.
+     * L'extension enregistrée est la vraie extension TCGdex de la carte
+     * (« sma » pour « sma-SV1 », même affichée dans « sm115 »).
      */
     private suspend fun writeQuantity(cardId: String, setId: String, version: CardVersion, quantity: Int) {
+        val realSetId = realSetOf(cardId, setId)
         withFrenchErrors {
             val userId = requireUserId()
             if (quantity <= 0) {
@@ -328,8 +337,8 @@ object OwnedCards {
                     cardId = cardId,
                     version = version.dbValue,
                     quantity = quantity,
-                    setId = setId,
-                    serieId = serieIdOf(setId),
+                    setId = realSetId,
+                    serieId = serieIdOf(realSetId),
                 )
                 table.upsert(row) {
                     // Deux lignes sont « la même » si ces trois colonnes sont égales (la clé de la table).
@@ -344,12 +353,15 @@ object OwnedCards {
     /**
      * La ligne en mémoire pour ce nombre d'exemplaires, ou null à 0 (ou si la
      * série de l'extension n'est pas encore connue, ce qui n'arrive pas après
-     * un enregistrement ou une préparation de saisie rapide).
+     * un enregistrement ou une préparation de saisie rapide). Une
+     * sous-collection a la même série que sa parente (vérifié chez TCGdex le
+     * 06/12/2026) : celle de la parente sert en attendant.
      */
     private fun lineOrNull(cardId: String, setId: String, version: CardVersion, quantity: Int): OwnedCard? {
         if (quantity <= 0) return null
-        val serieId = serieBySet[setId] ?: return null
-        return OwnedCard(cardId, version, quantity, setId, serieId)
+        val realSetId = realSetOf(cardId, setId)
+        val serieId = serieBySet[realSetId] ?: serieBySet[displaySetOf(realSetId)] ?: return null
+        return OwnedCard(cardId, version, quantity, displaySetOf(realSetId), serieId)
     }
 
     /**

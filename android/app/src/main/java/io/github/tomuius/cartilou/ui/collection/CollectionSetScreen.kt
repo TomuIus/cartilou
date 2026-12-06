@@ -3,6 +3,7 @@ package io.github.tomuius.cartilou.ui.collection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +32,7 @@ import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.supabase.OwnedCards
 import io.github.tomuius.cartilou.data.tcgdex.CardBrief
 import io.github.tomuius.cartilou.data.tcgdex.CardSet
+import io.github.tomuius.cartilou.data.tcgdex.brief
 import io.github.tomuius.cartilou.ui.common.CardTile
 import io.github.tomuius.cartilou.ui.common.CartilouTopBar
 import io.github.tomuius.cartilou.ui.common.EMPTY_SET_MESSAGE
@@ -38,6 +41,7 @@ import io.github.tomuius.cartilou.ui.common.LoadViewModel
 import io.github.tomuius.cartilou.ui.common.QuickEntryBar
 import io.github.tomuius.cartilou.ui.common.QuickEntryState
 import io.github.tomuius.cartilou.ui.common.QuickEntryViewModel
+import io.github.tomuius.cartilou.ui.common.SetSymbol
 import io.github.tomuius.cartilou.ui.common.ownedCopies
 
 /**
@@ -104,11 +108,20 @@ fun CollectionSetScreen(
                     // En-tête sur toute la largeur : avancement, filtre et saisie rapide.
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                text = progressText(linesByCard.size, set.cardCount?.total ?: set.cards.size),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            // Le symbole de l'extension à droite de l'avancement (demande
+                            // de l'utilisateur, 06/12/2026), comme dans les listes.
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = progressText(linesByCard.size, set.cardCount?.total ?: set.cards.size),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SetSymbol(set.brief())
+                            }
                             FilterRow(filter, onSelect = { filter = it })
                             QuickEntryBar(quick, onSignIn = onSignIn)
                         }

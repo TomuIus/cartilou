@@ -2,6 +2,8 @@ package io.github.tomuius.cartilou.data.catalogue
 
 import androidx.annotation.DrawableRes
 import io.github.tomuius.cartilou.data.tcgdex.Card
+import io.github.tomuius.cartilou.data.tcgdex.CardBrief
+import io.github.tomuius.cartilou.data.tcgdex.CardCount
 import io.github.tomuius.cartilou.data.tcgdex.CardSet
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
 import io.github.tomuius.cartilou.data.tcgdex.Lang
@@ -48,17 +50,30 @@ object Catalogue {
      * Le rangement des extensions TCGdex, avant l'ajout des extensions maison :
      * [ownSeries] : les séries TCGdex qui forment leur propre bloc, de la plus
      * ancienne à la plus récente ; [chronological] : les extensions de chaque
-     * bloc (séries TCGdex et blocs du bas), de la plus ancienne à la plus récente.
+     * bloc (séries TCGdex et blocs du bas), de la plus ancienne à la plus récente ;
+     * [subsByParent] : les sous-collections de chaque extension parente
+     * (MERGED_SETS) qui existent chez TCGdex ; [englishBySet] : pour chaque
+     * extension de COMPLETED_IN_ENGLISH, son équivalent anglais chez TCGdex.
      */
     private class Layout(
         val ownSeries: List<SerieBrief>,
         val chronological: Map<String, List<CardSetBrief>>,
+        val subsByParent: Map<String, List<CardSetBrief>>,
+        val englishBySet: Map<String, CardSetBrief>,
     )
 
     private val lock = Mutex()
 
-    /** Le rangement TCGdex, gardé en mémoire tant que l'appli est ouverte (null avant le premier chargement réussi). */
+    /**
+     * Le rangement TCGdex, gardé en mémoire tant que l'appli est ouverte (null
+     * avant le premier chargement réussi). @Volatile : lu sans verrou par
+     * [mergedSubs].
+     */
+    @Volatile
     private var cachedLayout: Layout? = null
+
+    /** Le rangement TCGdex : celui gardé en mémoire, sinon lu (voir [blocks]). */
+    private suspend fun layout(): Layout = lock.withLock { cachedLayout ?: loadLayout().also { cachedLayout = it } }
 
     /**
      * Tous les blocs, dans l'ordre d'affichage, sans les blocs vides.
@@ -70,18 +85,42 @@ object Catalogue {
      * Les extensions maison, elles, sont relues à chaque appel et rangées
      * dans leur bloc.
      */
-    suspend fun blocks(): List<Block> {
-        val layout = lock.withLock { cachedLayout ?: loadLayout().also { cachedLayout = it } }
-        return assemble(layout, Maison.extensions())
-    }
+    suspend fun blocks(): List<Block> = assemble(layout(), Maison.extensions())
 
     /** Un bloc d'après son identifiant. */
     suspend fun block(id: String): Block =
         blocks().firstOrNull { it.id == id } ?: throw NoSuchElementException("Série introuvable : $id")
 
-    /** Une extension et ses cartes : du catalogue maison, ou de TCGdex dans sa langue (voir Classement.kt). */
-    suspend fun set(setId: String): CardSet =
-        if (Maison.isMaisonSet(setId)) Maison.set(setId) else Tcgdex.set(setId, langOfSet(setId))
+    /**
+     * Une extension et ses cartes : du catalogue maison (dans son ordre à
+     * lui), ou de TCGdex dans sa langue (voir Classement.kt), remises dans
+     * l'ordre des numéros ([numberOrder]). Pour une extension de
+     * COMPLETED_IN_ENGLISH, les cartes que TCGdex n'a qu'en anglais sont
+     * ajoutées à leur place ; pour une extension parente (MERGED_SETS), les
+     * cartes de ses sous-collections suivent les siennes (décisions du
+     * 06/12/2026). Le total compte alors tout.
+     */
+    suspend fun set(setId: String): CardSet {
+        if (Maison.isMaisonSet(setId)) return Maison.set(setId)
+        val base = Tcgdex.set(setId, langOfSet(setId))
+        if (setId !in COMPLETED_IN_ENGLISH && subSetsOf(setId).isEmpty()) {
+            return base.copy(cards = numberOrder(base.cards))
+        }
+        val layout = layout()
+        // Les cartes qui manquent en français, lues en anglais (mêmes identifiants
+        // dans les deux langues, d'après la documentation de TCGdex).
+        val english = layout.englishBySet[setId]?.let { Tcgdex.set(it.id, Lang.EN) }
+        val frenchIds = base.cards.map { it.id }.toSet()
+        val ownCards = base.cards + english?.cards.orEmpty().filter { it.id !in frenchIds }
+        val subs = layout.subsByParent[setId].orEmpty().map { Tcgdex.set(it.id, langOfSet(it.id)) }
+        val count = base.cardCount ?: CardCount()
+        return base.copy(
+            cards = numberOrder(ownCards) + subs.flatMap { numberOrder(it.cards) },
+            cardCount = count.copy(
+                total = mergedTotal(listOf(count.total, english?.cardCount?.total), subs.map { it.cardCount?.total }),
+            ),
+        )
+    }
 
     /**
      * La fiche d'une carte : du catalogue maison, ou de TCGdex dans la langue
@@ -89,9 +128,32 @@ object Catalogue {
      * déduire de l'identifiant de la carte : « 2018sm-1 » (édition
      * américaine) et « 2018sm-fr-1 » (édition française) commencent tous deux
      * par « 2018sm- ».
+     *
+     * [setId] peut être l'extension parente d'une carte de sous-collection
+     * (« sm115 » pour « sma-SV1 ») : on retrouve d'abord sa vraie extension.
+     * Carte d'une extension de COMPLETED_IN_ENGLISH que TCGdex n'a pas en
+     * français : sa fiche anglaise, avec le nom français de l'extension et une
+     * note qui le signale.
      */
-    suspend fun card(cardId: String, setId: String): Card =
-        if (Maison.isMaisonSet(setId)) Maison.card(cardId) else Tcgdex.card(cardId, langOfSet(setId))
+    suspend fun card(cardId: String, setId: String): Card {
+        if (Maison.isMaisonSet(setId)) return Maison.card(cardId)
+        val realSetId = realSetOf(cardId, setId)
+        if (realSetId in COMPLETED_IN_ENGLISH) {
+            val french = Tcgdex.set(realSetId, Lang.FR)
+            if (french.cards.none { it.id == cardId }) {
+                val english = Tcgdex.card(cardId, Lang.EN)
+                return english.copy(set = english.set.copy(name = french.name), note = ENGLISH_CARD_NOTE)
+            }
+        }
+        return Tcgdex.card(cardId, langOfSet(realSetId))
+    }
+
+    /**
+     * Les sous-collections rangées à la fin de l'extension [parentId]
+     * (MERGED_SETS), en bref ; vide si le rangement n'est pas encore lu (il
+     * l'est dès qu'une liste d'extensions s'affiche).
+     */
+    fun mergedSubs(parentId: String): List<CardSetBrief> = cachedLayout?.subsByParent?.get(parentId).orEmpty()
 
     /** Vrai si l'extension est en anglais : lue en anglais chez TCGdex, ou extension maison en anglais. */
     fun isEnglish(setId: String): Boolean = isEnglishSet(setId) || Maison.isEnglish(setId)
@@ -116,8 +178,32 @@ object Catalogue {
             .map { serie -> async { serie.id to Tcgdex.serie(serie.id, Lang.FR).sets } }
             .awaitAll()
             .toMap()
-        val englishById = englishSetBriefs().associateBy { it.id }
+        val englishAll = Tcgdex.allSets(Lang.EN).associateBy { it.id }
+        val englishById = englishAll.filterKeys { isEnglishSet(it) }
         val frenchById = setsBySerie.values.flatten().associateBy { it.id }
+
+        // Sous-collections (MERGED_SETS), dans la langue de leur extension : celles
+        // que TCGdex n'a pas sont ignorées.
+        val subsByParent: Map<String, List<CardSetBrief>> = MERGED_SETS.entries
+            .mapNotNull { (sub, parent) ->
+                val brief = (if (langOfSet(sub) == Lang.EN) englishById else frenchById)[sub]
+                brief?.let { parent to it }
+            }
+            .groupBy({ it.first }, { it.second })
+        // Équivalents anglais des extensions complétées en anglais.
+        val englishBySet: Map<String, CardSetBrief> =
+            COMPLETED_IN_ENGLISH.mapNotNull { id -> englishAll[id]?.let { id to it } }.toMap()
+
+        // Le total d'une extension parente compte ses sous-collections ; celui
+        // d'une extension complétée, ses cartes anglaises (comme set()).
+        fun adjusted(brief: CardSetBrief): CardSetBrief {
+            val subs = subsByParent[brief.id].orEmpty()
+            val english = englishBySet[brief.id]
+            if (subs.isEmpty() && english == null) return brief
+            val count = brief.cardCount ?: CardCount()
+            val total = mergedTotal(listOf(count.total, english?.cardCount?.total), subs.map { it.cardCount?.total })
+            return brief.copy(cardCount = count.copy(total = total))
+        }
 
         // Extensions rangées par PLACEMENTS : retirées de leur série TCGdex.
         val placed = PLACEMENTS.map { it.setId }.toSet()
@@ -125,10 +211,12 @@ object Catalogue {
         val absorbed = BOTTOM_BLOCKS.flatMap { it.series }.toSet()
         val ownSeries = series.filter { it.id !in absorbed }
 
-        // Extensions masquées (HIDDEN_SETS) et rangées par PLACEMENTS : hors de leur série.
+        // Extensions masquées (HIDDEN_SETS), rangées par PLACEMENTS et
+        // sous-collections (MERGED_SETS) : hors de leur série.
         fun setsOf(serieIds: List<String>): MutableList<CardSetBrief> =
             serieIds.flatMap { setsBySerie[it].orEmpty() }
-                .filter { it.id !in placed && it.id !in HIDDEN_SETS }
+                .filter { it.id !in placed && it.id !in HIDDEN_SETS && it.id !in MERGED_SETS }
+                .map(::adjusted)
                 .toMutableList()
 
         // Extensions de chaque bloc, de la plus ancienne à la plus récente.
@@ -140,9 +228,17 @@ object Catalogue {
             // Bloc absent (série disparue de TCGdex) ou extension introuvable : rangement ignoré.
             val list = chronological[placement.block] ?: continue
             val brief = (if (placement.lang == Lang.EN) englishById else frenchById)[placement.setId] ?: continue
-            insertAfter(list, brief, placement.after)
+            insertAfter(list, adjusted(brief), placement.after)
         }
-        Layout(ownSeries, chronological)
+
+        // Les promos tout en bas de leur bloc : en tête de liste, la plus
+        // « ancienne » (l'affichage met les plus récentes en haut).
+        for (list in chronological.values) {
+            val promos = list.filter { it.id in PROMO_SETS }
+            list.removeAll { it.id in PROMO_SETS }
+            list.addAll(0, promos)
+        }
+        Layout(ownSeries, chronological, subsByParent, englishBySet)
     }
 
     /**
@@ -187,5 +283,73 @@ object Catalogue {
             else -> list.indexOfFirst { it.id == after }.let { found -> if (found < 0) list.size else found + 1 }
         }
         list.add(index, brief)
+    }
+}
+
+/** La note des fiches lues en anglais dans une extension complétée en anglais (COMPLETED_IN_ENGLISH). */
+private const val ENGLISH_CARD_NOTE = "Carte en anglais : TCGdex ne la propose pas en français."
+
+/**
+ * Le total d'une extension : le plus grand de ses totaux ([own] : en
+ * français et, pour une extension complétée, en anglais), plus ceux de ses
+ * sous-collections ([subs]). Les totaux inconnus (null) sont ignorés ; null
+ * si aucun n'est connu.
+ */
+private fun mergedTotal(own: List<Int?>, subs: List<Int?>): Int? {
+    val all = listOfNotNull(own.filterNotNull().maxOrNull()) + subs.filterNotNull()
+    return if (all.isEmpty()) null else all.sum()
+}
+
+/**
+ * Les cartes dans l'ordre des numéros (demande de l'utilisateur, 06/12/2026) :
+ * TCGdex les range comme des textes (« BW10 », « BW100 », « BW11 »…,
+ * constaté le 06/12/2026 dans Promo BW, Promo XY, Promo SM, Legendary
+ * Treasures et le Coffre Étincelant de Destinées Occultes). Si un numéro n'a
+ * aucun chiffre (Collection Zarbi : « A », « ! »… ; 30ᵉ Anniversaire :
+ * « B », « G », « R »), l'ordre de TCGdex est gardé tel quel.
+ * « sortedWith » garde l'ordre de départ entre deux numéros égaux.
+ */
+private fun numberOrder(cards: List<CardBrief>): List<CardBrief> =
+    if (cards.all { card -> card.localId.any { it in '0'..'9' } }) {
+        cards.sortedWith { a, b -> compareNumbers(a.localId, b.localId) }
+    } else {
+        cards
+    }
+
+/** Un numéro découpé en morceaux de chiffres et d'autres caractères : « XY150a » → « XY », « 150 », « a ». */
+private val NUMBER_PARTS = Regex("""\d+|\D+""")
+
+/**
+ * Compare deux numéros de cartes morceau par morceau : les chiffres comme des
+ * nombres (« 9 » avant « 10 », « 007 » comme « 7 »), avant les lettres
+ * (« 115 » avant « RC1 ») ; les lettres par ordre alphabétique. Testé le
+ * 06/12/2026 sur les numéros de TCGdex (copie de la fonction en Java).
+ */
+private fun compareNumbers(a: String, b: String): Int {
+    val x = NUMBER_PARTS.findAll(a).map { it.value }.toList()
+    val y = NUMBER_PARTS.findAll(b).map { it.value }.toList()
+    for (i in 0 until minOf(x.size, y.size)) {
+        val result = comparePart(x[i], y[i])
+        if (result != 0) return result
+    }
+    return x.size.compareTo(y.size)
+}
+
+private fun comparePart(a: String, b: String): Int {
+    val aIsNumber = a[0] in '0'..'9'
+    val bIsNumber = b[0] in '0'..'9'
+    return when {
+        aIsNumber && bIsNumber -> {
+            val p = a.trimStart('0')
+            val q = b.trimStart('0')
+            when {
+                p.length != q.length -> p.length.compareTo(q.length)
+                p != q -> p.compareTo(q)
+                else -> a.length.compareTo(b.length) // « 7 » avant « 007 »
+            }
+        }
+        aIsNumber -> -1
+        bIsNumber -> 1
+        else -> a.compareTo(b, ignoreCase = true)
     }
 }

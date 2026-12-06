@@ -21,7 +21,12 @@ import io.github.tomuius.cartilou.data.tcgdex.Lang
 // 4. une extension non citée reste dans le bloc de sa série TCGdex : une
 //    nouvelle extension (de TCGdex) se range donc toute seule ;
 // 5. un bloc sans extension n'est pas affiché (World Championship et Divers,
-//    en attendant de les remplir nous-mêmes, décision du 29/11/2026).
+//    en attendant de les remplir nous-mêmes, décision du 29/11/2026) ;
+// 6. les promos (PROMO_SETS) vont tout en bas de leur bloc (06/12/2026) ;
+// 7. les sous-collections (MERGED_SETS) ne forment plus une extension à part :
+//    leurs cartes s'ajoutent à la fin de leur extension « parente » (06/12/2026) ;
+// 8. les promos de COMPLETED_IN_ENGLISH sont complétées par les cartes que
+//    TCGdex n'a qu'en anglais (06/12/2026).
 //
 // Les identifiants (« base », « gym1 »…) sont ceux de TCGdex, relevés dans son
 // API le 29/11/2026, ainsi que les dates données en commentaire.
@@ -35,15 +40,72 @@ val HIDDEN_SERIES = setOf("tcgp")
  * 29/11/2026), remplacée par la Jumbo du catalogue maison (cl-jumbo). À retirer
  * d'ici si TCGdex remplit un jour la sienne.
  */
-val HIDDEN_SETS = setOf("jumbo")
+val HIDDEN_SETS = setOf(
+    "jumbo",
+    // Vides chez TCGdex en français comme en anglais (0 carte, constaté le
+    // 06/12/2026), masquées comme Jumbo (06/12/2026). « wp » : W Promotional
+    // (7 cartes annoncées). « rc » : Radiant Collection (25 cartes annoncées),
+    // dont les cartes RC1 à RC25 sont déjà dans Legendary Treasures (bw11).
+    "wp",
+    "rc",
+)
 
 /**
- * Extensions TCGdex sans logo qui reprennent le logo d'une autre extension
- * (décision du 30/11/2026) : les sous-collections, celui de leur extension
- * « parente » ; le Set de Base, son logo anglais. Adresses de TCGdex sans
- * extension de fichier (voir assetUrls), vérifiées le 30/11/2026. Un logo
- * déposé dans le stockage Supabase passe avant (voir SetLogo).
+ * Les promos des blocs principaux, placées tout en bas de leur bloc, sous les
+ * extensions (demande de l'utilisateur, 06/12/2026). « np » (Promo Nintendo)
+ * l'était déjà (voir PLACEMENTS).
  */
+val PROMO_SETS = setOf("basep", "np", "dpp", "hgssp", "bwp", "xyp", "smp", "swshp", "svp", "mep")
+
+/**
+ * Les sous-collections et leur extension « parente » (demande de
+ * l'utilisateur, 06/12/2026) : elles ne sont plus affichées à part, leurs
+ * cartes s'ajoutent à la fin de l'extension parente (grille, avancement,
+ * choix de l'extension à scanner). Dans Supabase, une carte garde
+ * l'extension de TCGdex (colonne « extension_id », par exemple « sma ») ;
+ * l'appli la range avec sa parente (displaySetOf). Identifiants vérifiés dans
+ * l'API de TCGdex le 06/12/2026 (les cartes d'une sous-collection commencent
+ * par « <sous-collection>- », par exemple « sma-SV1 »).
+ */
+val MERGED_SETS: Map<String, String> = mapOf(
+    "exu" to "ex10", // EX Forces Cachées Collection Zarbi → EX Forces Cachées
+    "sma" to "sm115", // Destinées Occultes Coffre Étincelant → Destinées Occultes
+    "swsh4.5sv" to "swsh4.5", // Destinées Radieuses Coffre Étincelant → Destinées Radieuses
+    "cel25cc" to "cel25", // Célébrations Collection Classique → Célébrations
+    "swsh9tg" to "swsh9", // Stars Étincelantes Galerie de Dresseurs → Stars Étincelantes
+    "swsh10tg" to "swsh10", // Astres Radieux Galerie de Dresseurs → Astres Radieux
+    "swsh11tg" to "swsh11", // Origine Perdue Galerie de Dresseurs → Origine Perdue
+    "swsh12tg" to "swsh12", // Tempête Argentée Galerie de Dresseurs → Tempête Argentée
+    "swsh12.5gg" to "swsh12.5", // Zénith Suprême Galerie Galaroise → Zénith Suprême
+    "30th-c" to "30th", // Collection Classique 30ᵉ Anniversaire → 30ᵉ Anniversaire
+)
+
+/** Les sous-collections d'une extension parente, dans l'ordre de MERGED_SETS. */
+fun subSetsOf(setId: String): List<String> = MERGED_SETS.filterValues { it == setId }.keys.toList()
+
+/** L'extension sous laquelle l'appli range [setId] : sa parente pour une sous-collection, sinon elle-même. */
+fun displaySetOf(setId: String): String = MERGED_SETS[setId] ?: setId
+
+/**
+ * L'extension TCGdex réelle d'une carte [cardId] affichée dans l'extension
+ * [setId] (la parente, pour une carte de sous-collection) : celle à
+ * enregistrer dans Supabase. « 30th-c-001 » commence aussi par « 30th- » :
+ * on cherche donc d'abord parmi les sous-collections.
+ */
+fun realSetOf(cardId: String, setId: String): String =
+    subSetsOf(setId).firstOrNull { cardId.startsWith("$it-") } ?: setId
+
+/**
+ * Promos que TCGdex n'a pas entières en français, complétées par ses cartes
+ * en anglais (option A, choix de l'utilisateur, 06/12/2026) : nom et image
+ * anglais, et une note sur la fiche. Constaté le 06/12/2026 : Wizards Black
+ * Star 26 cartes sur 53, Promo Nintendo 21/40, Promo DP 42/56, Promo SWSH
+ * 301/307, SVP 220/225 (226 en anglais, avec la SVP 500) ; toutes les
+ * manquantes existent en anglais. Certaines ne sont peut-être jamais sorties
+ * en France (non vérifié).
+ */
+val COMPLETED_IN_ENGLISH = setOf("basep", "np", "dpp", "swshp", "svp")
+
 /**
  * Extensions TCGdex dont le logo déposé dans le stockage Supabase
  * (« logos/<identifiant>.png ») passe avant celui de TCGdex (décision du
@@ -53,19 +115,18 @@ val HIDDEN_SETS = setOf("jumbo")
  */
 val LOGO_OVERRIDES = setOf("swsh3")
 
+/**
+ * Extensions TCGdex sans logo qui reprennent le logo d'une autre extension
+ * (décision du 30/11/2026) : les sous-collections, celui de leur extension
+ * « parente » ; le Set de Base, son logo anglais. Adresses de TCGdex sans
+ * extension de fichier (voir assetUrls), vérifiées le 30/11/2026. Un logo
+ * déposé dans le stockage Supabase passe avant (voir SetLogo).
+ * Retirées le 06/12/2026 : les sous-collections rangées dans leur parente
+ * (MERGED_SETS) et Radiant Collection (masquée), qui ne s'affichent plus.
+ */
 val LOGO_ALIASES: Map<String, String> = mapOf(
     "base1" to "https://assets.tcgdex.net/en/base/base1/logo", // Set de Base (logo anglais)
-    "exu" to "https://assets.tcgdex.net/fr/ex/ex10/logo", // Collection Zarbi → EX Forces Cachées
-    "rc" to "https://assets.tcgdex.net/en/bw/bw11/logo", // Radiant Collection → Legendary Treasures
     "xya" to "https://assets.tcgdex.net/fr/xy/xy1/logo", // cartes alternatives « A » → XY
-    "sma" to "https://assets.tcgdex.net/fr/sm/sm115/logo", // Coffre Étincelant → Destinées Occultes
-    "swsh4.5sv" to "https://assets.tcgdex.net/fr/swsh/swsh4.5/logo", // Coffre Étincelant → Destinées Radieuses
-    "cel25cc" to "https://assets.tcgdex.net/fr/swsh/cel25/logo", // Collection Classique → Célébrations
-    "swsh9tg" to "https://assets.tcgdex.net/fr/swsh/swsh9/logo", // Galerie de Dresseurs → Stars Étincelantes
-    "swsh10tg" to "https://assets.tcgdex.net/fr/swsh/swsh10/logo", // Galerie de Dresseurs → Astres Radieux
-    "swsh11tg" to "https://assets.tcgdex.net/fr/swsh/swsh11/logo", // Galerie de Dresseurs → Origine Perdue
-    "swsh12tg" to "https://assets.tcgdex.net/fr/swsh/swsh12/logo", // Galerie de Dresseurs → Tempête Argentée
-    "swsh12.5gg" to "https://assets.tcgdex.net/fr/swsh/swsh12.5/logo", // Galerie Galaroise → Zénith Suprême
     "sve" to "https://assets.tcgdex.net/fr/sv/sv01/logo", // Énergies → Écarlate et Violet
     "mee" to "https://assets.tcgdex.net/fr/me/me01/logo", // Énergies → Méga-Évolution
 )
@@ -155,7 +216,9 @@ val PLACEMENTS = listOf(
 
     // Platine et Noir & Blanc : extensions seulement en anglais chez TCGdex.
     SetPlacement("pl4", "pl", after = "pl3", lang = Lang.EN), // Arceus, 04/11/2009
-    SetPlacement("bw11", "bw", after = "rc", lang = Lang.EN), // Legendary Treasures, 06/11/2013
+    // Legendary Treasures, 06/11/2013 : après Explosion Plasma depuis que
+    // Radiant Collection (« rc », vide) est masquée (06/12/2026).
+    SetPlacement("bw11", "bw", after = "bw10", lang = Lang.EN),
 
     // Promo, dans l'ordre des dates. Détective Pikachu : rangé par TCGdex dans Soleil et Lune.
     SetPlacement("si1", "promo", after = null, lang = Lang.EN), // Southern Islands, 31/07/2001

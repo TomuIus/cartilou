@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.tomuius.cartilou.data.catalogue.COMPLETED_IN_ENGLISH
 import io.github.tomuius.cartilou.data.catalogue.Catalogue
 import io.github.tomuius.cartilou.data.catalogue.Maison
 import io.github.tomuius.cartilou.data.catalogue.isEnglishSet
@@ -131,9 +132,10 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
 
     /**
      * Pour une extension que TCGdex n'a qu'en anglais, ou une extension du
-     * catalogue maison (décisions du 29/11/2026) : une recherche limitée à ses
-     * cartes, qui ne sont pas dans la liste de toutes les cartes (TCGdex, en
-     * français). null sinon.
+     * catalogue maison (décisions du 29/11/2026), ou une promo complétée en
+     * anglais (COMPLETED_IN_ENGLISH, 06/12/2026) : une recherche limitée à ses
+     * cartes, qui ne sont pas (toutes) dans la liste de toutes les cartes
+     * (TCGdex, en français). null sinon.
      * Revers : sans extension choisie, ces cartes ne sont pas reconnues.
      */
     private var setMatcher: CardMatcher? = null
@@ -515,8 +517,10 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
         setLoading = viewModelScope.launch {
             try {
                 val cards = Catalogue.set(set.id).cards
-                // Extension anglaise ou maison : ses cartes ne sont pas dans la recherche commune.
-                setMatcher = if (isEnglishSet(set.id) || Maison.isMaisonSet(set.id)) CardMatcher(cards, listOf(set)) else null
+                // Extension anglaise, maison ou complétée en anglais : ses cartes (ou
+                // une partie) ne sont pas dans la recherche commune.
+                val ownSearch = isEnglishSet(set.id) || Maison.isMaisonSet(set.id) || set.id in COMPLETED_IN_ENGLISH
+                setMatcher = if (ownSearch) CardMatcher(cards, listOf(set)) else null
                 selectedCardIds = cards.map { it.id }.toSet()
                 status = defaultStatus()
             } catch (e: CancellationException) {
