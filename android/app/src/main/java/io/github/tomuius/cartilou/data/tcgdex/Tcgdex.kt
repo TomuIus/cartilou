@@ -1,5 +1,6 @@
 package io.github.tomuius.cartilou.data.tcgdex
 
+import io.github.tomuius.cartilou.data.catalogue.Pokepedia
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.request.get
@@ -137,13 +138,14 @@ object Tcgdex {
 
 /**
  * Image d'une carte, en petite (« low ») ou grande (« high ») qualité :
- * en webp, puis en png. Toujours dans la langue des données de la carte :
- * jamais d'image anglaise pour une carte française (ce serait une carte
- * différente) ; l'image anglaise seulement pour les extensions que TCGdex n'a
- * qu'en anglais (voir Classement.kt).
+ * en webp, puis en png. Depuis le 06/12/2026, une carte française sans image
+ * chez TCGdex prend le scan de Poképédia, sinon l'image anglaise de TCGdex
+ * (voir Catalogue.withImages) : pour un scan de Poképédia, sa vignette, puis
+ * l'original (voir data/catalogue/Pokepedia.kt).
  */
 fun cardImageUrls(image: String?, quality: String = "low"): List<String> = when {
     image == null -> emptyList()
+    Pokepedia.isPokepediaImage(image) -> Pokepedia.imageUrls(image, quality)
     // Image du catalogue maison (stockage Supabase) : une adresse complète, une seule qualité.
     !image.startsWith(TCGDEX_ASSETS) -> listOf(image)
     else -> listOf("$image/$quality.webp", "$image/$quality.png")

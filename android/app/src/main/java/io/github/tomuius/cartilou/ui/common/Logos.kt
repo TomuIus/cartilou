@@ -28,6 +28,7 @@ import io.github.tomuius.cartilou.data.catalogue.Block
 import io.github.tomuius.cartilou.data.catalogue.LOGO_ALIASES
 import io.github.tomuius.cartilou.data.catalogue.LOGO_OVERRIDES
 import io.github.tomuius.cartilou.data.catalogue.Maison
+import io.github.tomuius.cartilou.data.catalogue.Pokepedia
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
 import io.github.tomuius.cartilou.data.tcgdex.assetUrls
 
@@ -67,8 +68,8 @@ fun BlockLogo(block: Block) {
  * TCGdex (en français, sinon en anglais) ou de la colonne « logo » d'une
  * extension maison ; sinon le fichier « logos/<identifiant>.png » du stockage
  * Supabase ; sinon le logo d'une autre extension (LOGO_ALIASES) ; sinon son
- * symbole ; sinon les initiales de son nom. Pour les extensions de
- * LOGO_OVERRIDES, le fichier Supabase passe avant le logo de TCGdex.
+ * symbole (TCGdex, puis Poképédia) ; sinon les initiales de son nom. Pour les
+ * extensions de LOGO_OVERRIDES, le fichier Supabase passe avant le logo de TCGdex.
  */
 @Composable
 fun SetLogo(set: CardSetBrief) {
@@ -76,7 +77,7 @@ fun SetLogo(set: CardSetBrief) {
     val storedLogo = Maison.logoUrl(set.id)
     val first = if (set.id in LOGO_OVERRIDES) listOf(storedLogo) + ownLogo else ownLogo + storedLogo
     FallbackImage(
-        urls = first + assetUrls(LOGO_ALIASES[set.id]) + assetUrls(set.symbol),
+        urls = first + assetUrls(LOGO_ALIASES[set.id]) + symbolUrls(set),
         contentDescription = null,
         modifier = Modifier.size(width = 72.dp, height = 40.dp),
         onAllFailed = { InitialsBadge(initials(set.name)) },
@@ -93,11 +94,11 @@ private val SYMBOL_SIZE = 32.dp
  * sur la carte : beaucoup de symboles sont noirs et disparaîtraient sur le
  * fond du thème sombre (choix de Claude, non vérifié sur tous les symboles).
  * Rien n'est affiché si l'extension n'a pas de symbole (extensions maison,
- * quelques extensions de TCGdex) ou s'il ne se charge pas.
+ * quelques extensions) ou s'il ne se charge pas.
  */
 @Composable
 fun SetSymbol(set: CardSetBrief) {
-    val urls = assetUrls(set.symbol)
+    val urls = symbolUrls(set)
     if (urls.isEmpty()) return
     // Vrai si aucune adresse ne s'est chargée : la pastille disparaît alors.
     var failed by remember(urls) { mutableStateOf(false) }
@@ -118,6 +119,13 @@ fun SetSymbol(set: CardSetBrief) {
         )
     }
 }
+
+/**
+ * Les adresses du symbole d'une extension : celui de TCGdex, puis celui de
+ * Poképédia pour les extensions que TCGdex n'a pas, ou dont l'adresse ne mène
+ * à rien (choix de l'utilisateur, 06/12/2026, voir data/catalogue/Pokepedia.kt).
+ */
+private fun symbolUrls(set: CardSetBrief): List<String> = assetUrls(set.symbol) + listOfNotNull(Pokepedia.symbol(set.id))
 
 /** La pastille aux initiales, de la taille d'un logo, sur le fond teinté des pastilles. */
 @Composable

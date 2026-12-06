@@ -334,6 +334,9 @@ internal fun ScannedCardRow(item: BasketItem, setName: String?, imageWidth: Dp) 
  * que pour une carte dont la fiche n'a pas pu être lue au scan (sans réseau),
  * ou scannée avant ce changement ; sa version est alors calculée à l'ajout à
  * la collection.
+ * Sur une ligne de plusieurs exemplaires, le choix ne change qu'un exemplaire
+ * (décision du 06/12/2026, voir ScanBasket.setVersion) : une ligne grisée en
+ * tête du menu le rappelle (choix de Claude).
  */
 @Composable
 private fun VersionMenu(item: BasketItem) {
@@ -348,6 +351,13 @@ private fun VersionMenu(item: BasketItem) {
                 .padding(vertical = 4.dp),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (item.quantity > 1) {
+                DropdownMenuItem(
+                    text = { Text("Pour 1 exemplaire sur ${item.quantity} :", style = MaterialTheme.typography.labelMedium) },
+                    onClick = {},
+                    enabled = false,
+                )
+            }
             QuickVersion.entries.filter { it.version != null }.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option.label) },

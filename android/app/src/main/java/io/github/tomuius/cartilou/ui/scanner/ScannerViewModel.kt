@@ -28,7 +28,6 @@ import io.github.tomuius.cartilou.data.supabase.CardVersion
 import io.github.tomuius.cartilou.data.supabase.proposedVersion
 import io.github.tomuius.cartilou.data.tcgdex.CardBrief
 import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
-import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
 import io.github.tomuius.cartilou.ui.common.QuickVersion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -271,8 +270,9 @@ class ScannerViewModel(private val appContext: Context) : ViewModel() {
                 // (Dispatchers.Default), pour ne pas figer l'écran.
                 matcher = withContext(Dispatchers.Default) {
                     // Les extensions anglaises du classement sont dans la liste des
-                    // extensions (pour leur nom), mais pas leurs cartes.
-                    CardMatcher(Tcgdex.allCards(), Catalogue.allSetBriefs())
+                    // extensions (pour leur nom), mais pas leurs cartes. Les cartes
+                    // sans image chez TCGdex ont celle de Poképédia (06/12/2026).
+                    CardMatcher(Catalogue.allCards(), Catalogue.allSetBriefs())
                 }
                 CatalogState.Ready
             } catch (e: CancellationException) {

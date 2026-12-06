@@ -1,5 +1,6 @@
 package io.github.tomuius.cartilou.data.catalogue
 
+import android.util.Log
 import androidx.annotation.DrawableRes
 import io.github.tomuius.cartilou.data.tcgdex.Card
 import io.github.tomuius.cartilou.data.tcgdex.CardBrief
@@ -9,6 +10,7 @@ import io.github.tomuius.cartilou.data.tcgdex.CardSetBrief
 import io.github.tomuius.cartilou.data.tcgdex.Lang
 import io.github.tomuius.cartilou.data.tcgdex.SerieBrief
 import io.github.tomuius.cartilou.data.tcgdex.Tcgdex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -98,24 +100,26 @@ object Catalogue {
      * COMPLETED_IN_ENGLISH, les cartes que TCGdex n'a qu'en anglais sont
      * ajoutées à leur place ; pour une extension parente (MERGED_SETS), les
      * cartes de ses sous-collections suivent les siennes (décisions du
-     * 06/12/2026). Le total compte alors tout.
+     * 06/12/2026). Le total compte alors tout. Les cartes sans image chez
+     * TCGdex prennent celle de Poképédia ou l'image anglaise ([withImages]).
      */
     suspend fun set(setId: String): CardSet {
         if (Maison.isMaisonSet(setId)) return Maison.set(setId)
         val base = Tcgdex.set(setId, langOfSet(setId))
+        val baseCards = withImages(setId, base.cards)
         if (setId !in COMPLETED_IN_ENGLISH && subSetsOf(setId).isEmpty()) {
-            return base.copy(cards = numberOrder(base.cards))
+            return base.copy(cards = numberOrder(baseCards))
         }
         val layout = layout()
         // Les cartes qui manquent en français, lues en anglais (mêmes identifiants
         // dans les deux langues, d'après la documentation de TCGdex).
         val english = layout.englishBySet[setId]?.let { Tcgdex.set(it.id, Lang.EN) }
         val frenchIds = base.cards.map { it.id }.toSet()
-        val ownCards = base.cards + english?.cards.orEmpty().filter { it.id !in frenchIds }
+        val ownCards = baseCards + english?.cards.orEmpty().filter { it.id !in frenchIds }
         val subs = layout.subsByParent[setId].orEmpty().map { Tcgdex.set(it.id, langOfSet(it.id)) }
         val count = base.cardCount ?: CardCount()
         return base.copy(
-            cards = numberOrder(ownCards) + subs.flatMap { numberOrder(it.cards) },
+            cards = numberOrder(ownCards) + subs.flatMap { numberOrder(withImages(it.id, it.cards)) },
             cardCount = count.copy(
                 total = mergedTotal(listOf(count.total, english?.cardCount?.total), subs.map { it.cardCount?.total }),
             ),
@@ -134,6 +138,8 @@ object Catalogue {
      * Carte d'une extension de COMPLETED_IN_ENGLISH que TCGdex n'a pas en
      * français : sa fiche anglaise, avec le nom français de l'extension et une
      * note qui le signale.
+     * Carte française sans image chez TCGdex : celle de Poképédia, sinon
+     * l'image anglaise (comme dans [set]).
      */
     suspend fun card(cardId: String, setId: String): Card {
         if (Maison.isMaisonSet(setId)) return Maison.card(cardId)
@@ -145,7 +151,55 @@ object Catalogue {
                 return english.copy(set = english.set.copy(name = french.name), note = ENGLISH_CARD_NOTE)
             }
         }
-        return Tcgdex.card(cardId, langOfSet(realSetId))
+        val card = Tcgdex.card(cardId, langOfSet(realSetId))
+        if (card.image != null || langOfSet(realSetId) != Lang.FR) return card
+        return card.copy(image = Pokepedia.cardImage(realSetId, card.localId) ?: englishImages(realSetId)[cardId])
+    }
+
+    /**
+     * Toutes les cartes TCGdex en français, en bref, pour le scan : avec le
+     * scan de Poképédia pour celles que TCGdex n'a pas en image (06/12/2026),
+     * pour les afficher dans les cartes scannées et comparer leur image à la
+     * photo. Pas d'image anglaise ici : il faudrait lire toute la liste
+     * anglaise (plusieurs Mo) ; Poképédia couvre presque tout.
+     * Tous les identifiants de carte finissent par « -<numéro> » (vérifié le
+     * 06/12/2026 sur les 22 349 cartes françaises).
+     */
+    suspend fun allCards(): List<CardBrief> =
+        Tcgdex.allCards(Lang.FR).map { card -> card.withPokepediaImage(card.id.removeSuffix("-${card.localId}")) }
+
+    /**
+     * Les images qui manquent aux cartes [cards] de l'extension TCGdex
+     * [setId], si elle est en français (choix de l'utilisateur, 06/12/2026) :
+     * le scan de Poképédia s'il est connu (Pokepedia.kt), sinon l'image
+     * anglaise de TCGdex, sinon rien (« pas d'image »).
+     */
+    private suspend fun withImages(setId: String, cards: List<CardBrief>): List<CardBrief> {
+        if (langOfSet(setId) != Lang.FR || cards.all { it.image != null }) return cards
+        val withPokepedia = cards.map { it.withPokepediaImage(setId) }
+        if (withPokepedia.all { it.image != null }) return withPokepedia
+        val english = englishImages(setId)
+        return withPokepedia.map { card -> if (card.image != null) card else card.copy(image = english[card.id]) }
+    }
+
+    /** La carte, avec le scan de Poképédia si TCGdex n'a pas d'image. */
+    private fun CardBrief.withPokepediaImage(setId: String): CardBrief =
+        if (image != null) this else copy(image = Pokepedia.cardImage(setId, localId))
+
+    /**
+     * Les images anglaises des cartes de l'extension [setId] chez TCGdex,
+     * d'après leur identifiant (le même dans les deux langues). Vide si
+     * TCGdex n'a pas l'extension en anglais (McDonald's 2013, éditions
+     * françaises de 2018 et 2019…) ou sans réseau : une image en moins ne
+     * doit pas empêcher d'afficher l'extension.
+     */
+    private suspend fun englishImages(setId: String): Map<String, String> = try {
+        Tcgdex.set(setId, Lang.EN).cards.mapNotNull { card -> card.image?.let { card.id to it } }.toMap()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("Cartilou", "Images anglaises de $setId non lues : $e")
+        emptyMap()
     }
 
     /**

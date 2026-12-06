@@ -92,13 +92,32 @@ object ScanBasket {
         else list.map { if (it.key == item.key) it.copy(quantity = quantity) else it }
     }
 
-    /** Change la version d'une ligne (fusionnée avec une ligne identique s'il y en a une). */
+    /**
+     * Change la version d'une ligne. Sur une ligne de plusieurs exemplaires,
+     * un seul exemplaire change (décision du 06/12/2026) : par exemple une
+     * normale et une reverse de la même carte, scannées à la suite, d'abord
+     * rangées ensemble (« × 2 »). Cet exemplaire rejoint la ligne de la
+     * nouvelle version s'il y en a une, sinon une nouvelle ligne juste sous la
+     * ligne d'origine. Une ligne d'un seul exemplaire change entièrement (et
+     * rejoint elle aussi une ligne identique s'il y en a une).
+     */
     fun setVersion(item: BasketItem, version: CardVersion?) = change { list ->
-        val changed = item.copy(version = version?.dbValue)
-        val others = list.filterNot { it.key == item.key }
-        val twin = others.firstOrNull { it.key == changed.key }
-        if (twin != null) others.map { if (it.key == twin.key) it.copy(quantity = it.quantity + item.quantity) else it }
-        else list.map { if (it.key == item.key) changed else it }
+        // La ligne telle qu'elle est maintenant (son nombre a pu changer).
+        val current = list.firstOrNull { it.key == item.key } ?: return@change list
+        val moved = current.copy(version = version?.dbValue, quantity = 1)
+        if (moved.key == current.key) return@change list // même version : rien à faire
+        val twin = list.firstOrNull { it.key == moved.key }
+        // L'exemplaire qui change quitte sa ligne (qui disparaît s'il était seul).
+        val left = if (current.quantity > 1) {
+            list.map { if (it.key == current.key) it.copy(quantity = it.quantity - 1) else it }
+        } else {
+            list.filterNot { it.key == current.key }
+        }
+        when {
+            twin != null -> left.map { if (it.key == twin.key) it.copy(quantity = it.quantity + 1) else it }
+            current.quantity > 1 -> left.flatMap { if (it.key == current.key) listOf(it, moved) else listOf(it) }
+            else -> list.map { if (it.key == current.key) moved else it } // même place dans la liste
+        }
     }
 
     fun remove(item: BasketItem) = change { list -> list.filterNot { it.key == item.key } }
